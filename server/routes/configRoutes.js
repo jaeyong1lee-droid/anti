@@ -1,6 +1,6 @@
 import express from 'express';
 import { dbQuery } from '../database.js';
-import { saveSessionValue, globalPreferredModel, globalStageModels, globalAllowGradingFallback, updatePreferredModel, updateStageModels, updateAllowGradingFallback } from '../services/aiService.js';
+import { saveSessionValue, globalPreferredModel, globalStageModels, globalAllowGradingFallback, updatePreferredModel, updateStageModels, updateAllowGradingFallback, migrateLegacyModel } from '../services/aiService.js';
 import { healFormulaQuestionObject } from '../utils/latexUtils.js';
 import { defaultAcronyms } from '../plugins/acronymsPlugin.js';
 import { defaultOverviews } from '../plugins/overviewsPlugin.js';
@@ -32,7 +32,9 @@ router.get('/preferred-model', async (req, res) => {
     if (stageRow && stageRow.value) {
       try {
         updateStageModels(JSON.parse(stageRow.value));
-      } catch (e) {}
+      } catch (e) {
+        console.warn('Failed to parse stage_preferred_models in GET /api/preferred-model:', e?.message || e);
+      }
     }
     const fallbackRow = await dbQuery.get("SELECT value FROM app_session WHERE key = 'grading_allow_fallback'");
     if (fallbackRow && fallbackRow.value !== undefined && fallbackRow.value !== null) {
@@ -77,15 +79,16 @@ router.post('/preferred-model', async (req, res) => {
         allowGradingFallback: Boolean(globalAllowGradingFallback)
       });
     }
-    if (typeof stage === 'string' && ['ppt', 'question', 'grading', 'tutor'].includes(stage) && typeof model === 'string' && (model.startsWith('gemini-') || model.startsWith('claude-'))) {
-      const updated = updateStageModels({ [stage]: model });
+    const migratedSingleModel = migrateLegacyModel(model);
+    if (typeof stage === 'string' && ['ppt', 'question', 'grading', 'tutor'].includes(stage) && migratedSingleModel) {
+      const updated = updateStageModels({ [stage]: migratedSingleModel });
       await saveSessionValue('stage_preferred_models', JSON.stringify(updated));
       configMemoryCache.set('stage_preferred_models', { ...updated });
       if (stage === 'tutor') {
-        await saveSessionValue('preferred_model', model);
-        configMemoryCache.set('preferred_model', model);
+        await saveSessionValue('preferred_model', migratedSingleModel);
+        configMemoryCache.set('preferred_model', migratedSingleModel);
       }
-      console.log(`[Setting Saved] Stage [${stage}] Model updated to: ${model}`);
+      console.log(`[Setting Saved] Stage [${stage}] Model updated to: ${migratedSingleModel}`);
       return res.json({
         success: true,
         model: globalPreferredModel,
@@ -93,15 +96,15 @@ router.post('/preferred-model', async (req, res) => {
         allowGradingFallback: Boolean(globalAllowGradingFallback)
       });
     }
-    if (typeof model === 'string' && (model.startsWith('gemini-') || model.startsWith('claude-'))) {
-      updatePreferredModel(model);
-      await saveSessionValue('preferred_model', model);
-      configMemoryCache.set('preferred_model', model);
+    if (migratedSingleModel) {
+      updatePreferredModel(migratedSingleModel);
+      await saveSessionValue('preferred_model', migratedSingleModel);
+      configMemoryCache.set('preferred_model', migratedSingleModel);
       configMemoryCache.set('stage_preferred_models', { ...globalStageModels });
-      console.log(`[Setting Saved] Preferred Model updated to: ${model}`);
+      console.log(`[Setting Saved] Preferred Model updated to: ${migratedSingleModel}`);
       return res.json({
         success: true,
-        model,
+        model: migratedSingleModel,
         stageModels: globalStageModels,
         allowGradingFallback: Boolean(globalAllowGradingFallback)
       });

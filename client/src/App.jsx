@@ -27,18 +27,14 @@ const MODEL_DISPLAY_NAMES = {
   'claude-opus-5-5': 'Claude 5.5 Opus',
   'gemini-3.5-flash-lite': '3.5 Lite',
   'gemini-3.8-flash': '3.8 Flash',
-  'gemini-3.89-flash': '3.8 Flash',
-  'gemini-3.7-flash': '3.7 Flash',
-  'gemini-3.6-flash': '3.6 Flash',
-  'gemini-3.1-flash-lite': '3.1 Lite',
-  'gemini-3.5-flash': '3.5 Flash',
-  'gemini-3.0-flash': '3.0 Flash',
-  'gemini-2.5-flash': '2.5 Flash',
-  'gemini-4-hydrogen': '4 Hydrogen'
+  'gemini-4-hydrogen': '4 Hydrogen',
+  'gemini-helium': 'Helium',
+  'gemini-4-neon': '4 Neon',
+  'gemini-4-carbon': '4 Carbon'
 };
 
 function getModelDisplayName(modelName) {
-  if (!modelName) return '3.5 Flash';
+  if (!modelName) return '3.5 Lite';
   return MODEL_DISPLAY_NAMES[modelName] || modelName;
 }
 
@@ -63,12 +59,20 @@ const ALL_SELECTABLE_MODELS = [
   'claude-opus-5-5',
   'gemini-3.5-flash-lite',
   'gemini-3.8-flash',
-  'gemini-3.7-flash',
-  'gemini-3.1-flash-lite',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash',
-  'gemini-4-hydrogen'
+  'gemini-4-hydrogen',
+  'gemini-helium',
+  'gemini-4-neon',
+  'gemini-4-carbon'
 ];
+
+const SELECTABLE_MODEL_SET = new Set(ALL_SELECTABLE_MODELS);
+function sanitizeSelectableModel(modelName, fallback = 'gemini-3.5-flash-lite') {
+  if (!modelName || typeof modelName !== 'string') return fallback;
+  const norm = modelName.trim().toLowerCase();
+  if (norm === 'gemini-3.89-flash') return 'gemini-3.8-flash';
+  if (SELECTABLE_MODEL_SET.has(norm)) return norm;
+  return fallback;
+}
 
 
 // 공식 암기 팁 텍스트에서 연상법: 및 중복 수식($, $)을 필터링하여 순수 암기 문구만 노출하는 헬퍼 함수
@@ -3017,16 +3021,12 @@ export default function App() {
   const [editingTopicId, setEditingTopicId] = useState(null);
   const [editingTitleText, setEditingTitleText] = useState('');
   const [preferredModel, setPreferredModel] = useState(() => {
-    let saved = localStorage.getItem('anti_preferred_model');
-    if (saved === 'gemini-3.89-flash') {
-      saved = 'gemini-3.8-flash';
-      localStorage.setItem('anti_preferred_model', 'gemini-3.8-flash');
+    const saved = localStorage.getItem('anti_preferred_model');
+    const sanitized = sanitizeSelectableModel(saved, 'gemini-3.5-flash-lite');
+    if (saved && sanitized !== saved) {
+      localStorage.setItem('anti_preferred_model', sanitized);
     }
-    if (saved && (saved.includes('2.5') || saved.includes('2.0') || saved.includes('gemini-2'))) {
-      localStorage.setItem('anti_preferred_model', 'gemini-3.5-flash-lite');
-      return 'gemini-3.5-flash-lite';
-    }
-    return saved || 'gemini-3.5-flash-lite';
+    return sanitized;
   });
   const preferredModelRef = useRef(preferredModel);
   useEffect(() => {
@@ -3038,7 +3038,16 @@ export default function App() {
       if (savedRaw) {
         const parsed = JSON.parse(savedRaw);
         if (parsed && typeof parsed === 'object') {
-          return { ...DEFAULT_STAGE_MODELS, ...parsed };
+          const sanitized = { ...DEFAULT_STAGE_MODELS };
+          let changed = false;
+          for (const k of ['ppt', 'question', 'grading', 'tutor']) {
+            if (parsed[k] !== undefined) {
+              sanitized[k] = sanitizeSelectableModel(parsed[k], DEFAULT_STAGE_MODELS[k]);
+              if (sanitized[k] !== parsed[k]) changed = true;
+            }
+          }
+          if (changed) localStorage.setItem('anti_stage_models', JSON.stringify(sanitized));
+          return sanitized;
         }
       }
     } catch (e) {}
@@ -4763,7 +4772,7 @@ export default function App() {
                   if (match) {
                     modelName = match[1].replace(/\s*엔진/i, '').trim().toLowerCase();
                   } else {
-                    const fallbackMatch = data.message.match(/(gemini-[0-9.]+-flash(?:-lite)?|gemini-4-hydrogen)/i);
+                    const fallbackMatch = data.message.match(/(gemini-[0-9.]+-flash(?:-lite)?|gemini-helium|gemini-4-(?:hydrogen|neon|carbon))/i);
                     if (fallbackMatch) {
                       modelName = fallbackMatch[1].toLowerCase();
                     }
@@ -6053,22 +6062,28 @@ export default function App() {
       })
       .then(data => {
         if (data && data.stageModels && typeof data.stageModels === 'object') {
-          const syncedStages = { ...DEFAULT_STAGE_MODELS, ...data.stageModels };
+          const syncedStages = { ...DEFAULT_STAGE_MODELS };
+          for (const k of ['ppt', 'question', 'grading', 'tutor']) {
+            if (data.stageModels[k] !== undefined) {
+              syncedStages[k] = sanitizeSelectableModel(data.stageModels[k], DEFAULT_STAGE_MODELS[k]);
+            }
+          }
           stageModelsRef.current = syncedStages;
           setStageModels(syncedStages);
           localStorage.setItem('anti_stage_models', JSON.stringify(syncedStages));
           stickyGradingModelRef.current = { model: null, baseModel: null, expiresAt: 0 };
 
-          const syncedTutor = syncedStages.tutor || data.model;
+          const syncedTutor = syncedStages.tutor || sanitizeSelectableModel(data.model, DEFAULT_STAGE_MODELS.tutor);
           if (syncedTutor) {
             preferredModelRef.current = syncedTutor;
             setPreferredModel(syncedTutor);
             localStorage.setItem('anti_preferred_model', syncedTutor);
           }
         } else if (data && data.model) {
-          preferredModelRef.current = data.model;
-          setPreferredModel(data.model);
-          localStorage.setItem('anti_preferred_model', data.model);
+          const syncedModel = sanitizeSelectableModel(data.model, 'gemini-3.5-flash-lite');
+          preferredModelRef.current = syncedModel;
+          setPreferredModel(syncedModel);
+          localStorage.setItem('anti_preferred_model', syncedModel);
         }
 
         if (data && typeof data.allowGradingFallback === 'boolean') {
@@ -16681,7 +16696,7 @@ const handleOpenFormulaExam = async () => {
       startTime: new Date().toISOString(),
       endTime: null,
       status: 'running',
-      modelName: 'gemini-3.5-flash',
+      modelName: getStageModel('tutor'),
       percent: 30,
       timeline: [
         '준비 중...',
@@ -18817,7 +18832,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                 <button
                   type="button"
                   onClick={handleTogglePreferredModel}
-                  title="Gemini AI 모델 순환 변경 (3.5 Lite -> 3.8 Flash -> 3.7 Flash -> 3.1 Lite -> 3.6 Flash -> 3.5 Flash -> 4 Hydrogen)"
+                  title="단계별 API 모델 설정 (Claude / 3.5 Lite · 3.8 Flash · 4 Hydrogen · Helium · 4 Neon · 4 Carbon)"
                   className="flex items-center justify-center px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 hover:border-emerald-500/40 transition-all active:scale-98 text-[11px] font-black cursor-pointer shadow-md select-none"
                 >
                   <span>API</span>
@@ -19624,7 +19639,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                   type="button"
                   onClick={handleTogglePreferredModel}
                   className="flex-1 md:flex-none px-2 md:px-5 py-2 md:py-2.5 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-500/40 rounded-xl text-[11px] sm:text-xs md:text-sm font-black tracking-tight transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center whitespace-nowrap min-w-0 select-none shadow-md"
-                  title="Gemini AI API 모델 선택 (3.5 Lite -> 3.8 Flash -> 3.7 Flash -> 3.1 Lite -> 3.6 Flash -> 3.5 Flash -> 4 Hydrogen)"
+                  title="단계별 API 모델 설정 (Claude / 3.5 Lite · 3.8 Flash · 4 Hydrogen · Helium · 4 Neon · 4 Carbon)"
                 >
                   <span className="whitespace-nowrap">API</span>
                 </button>
@@ -21092,7 +21107,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                           type="button"
                           onClick={handleTogglePreferredModel}
                           className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-500/40 transition-all cursor-pointer active:scale-95 shadow-md select-none"
-                          title="Gemini AI API 모델 선택 (3.5 Lite -> 3.8 Flash -> 3.7 Flash -> 3.1 Lite -> 3.6 Flash -> 3.5 Flash -> 4 Hydrogen)"
+                          title="단계별 API 모델 설정 (Claude / 3.5 Lite · 3.8 Flash · 4 Hydrogen · Helium · 4 Neon · 4 Carbon)"
                         >
                           API
                         </button>
@@ -21200,7 +21215,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                       type="button"
                       onClick={handleTogglePreferredModel}
                       className="px-2.5 py-1 text-[10px] font-black bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-500/40 rounded-lg transition-all cursor-pointer active:scale-95 shadow-md flex md:hidden items-center justify-center gap-1 select-none"
-                      title="API 모델 선택 (3.5 Lite -> 3.8 Flash -> 3.7 Flash -> 3.1 Lite -> 3.6 Flash -> 3.5 Flash -> 4 Hydrogen)"
+                      title="단계별 API 모델 설정 (Claude / 3.5 Lite · 3.8 Flash · 4 Hydrogen · Helium · 4 Neon · 4 Carbon)"
                     >
                       <span className="text-emerald-300">⚡</span>
                       <span>API</span>
@@ -21455,7 +21470,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
               {isHintLoading ? (
                 <div className="flex flex-col items-center justify-center py-6 gap-2 w-full">
                   <div className="w-5 h-5 border-2 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
-                  <span className="text-[10px] text-amber-400 font-bold animate-pulse">Gemini 3.1 Flash Lite가 힌트를 생성 중입니다...</span>
+                  <span className="text-[10px] text-amber-400 font-bold animate-pulse">{getModelDisplayName(getStageModel('tutor'))} 모델이 힌트를 생성 중입니다...</span>
                 </div>
               ) : (
                 <div className="whitespace-pre-wrap prose prose-invert prose-xs max-w-none">
@@ -23126,7 +23141,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                           
                           {/* 모델명 */}
                           <span className="text-[10px] font-medium font-mono text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700">
-                            {item.modelName || 'gemini-3.5-flash'}
+                            {item.modelName || 'gemini-3.5-flash-lite'}
                           </span>
                         </div>
                         
@@ -24811,7 +24826,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                       type="button"
                       onClick={handleTogglePreferredModel}
                       className="px-2.5 py-1 text-[10px] font-black bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-500/40 rounded-lg transition-all cursor-pointer active:scale-95 shadow-md flex md:hidden items-center justify-center gap-1 select-none"
-                      title="API 모델 선택 (3.5 Lite -> 3.8 Flash -> 3.7 Flash -> 3.1 Lite -> 3.6 Flash -> 3.5 Flash -> 4 Hydrogen)"
+                      title="단계별 API 모델 설정 (Claude / 3.5 Lite · 3.8 Flash · 4 Hydrogen · Helium · 4 Neon · 4 Carbon)"
                     >
                       <span className="text-emerald-300">⚡</span>
                       <span>API</span>
@@ -25247,7 +25262,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                           type="button"
                           onClick={handleTogglePreferredModel}
                           className="px-3 py-2 text-xs font-black rounded-xl bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-500/40 transition-all cursor-pointer active:scale-95 shadow-md flex items-center justify-center gap-1.5 select-none"
-                          title="Gemini AI API 모델 선택 (3.5 Lite -> 3.8 Flash -> 3.7 Flash -> 3.1 Lite -> 3.6 Flash -> 3.5 Flash -> 4 Hydrogen)"
+                          title="단계별 API 모델 설정 (Claude / 3.5 Lite · 3.8 Flash · 4 Hydrogen · Helium · 4 Neon · 4 Carbon)"
                         >
                           <span className="text-emerald-300 flex-shrink-0">⚡</span>
                           <span>API</span>

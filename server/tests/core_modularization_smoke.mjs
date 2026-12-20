@@ -82,6 +82,9 @@ async function verifyAiServiceContractAndUnitTests() {
 
   const expectedTypes = {
     DEFAULT_STAGE_MODELS: 'object',
+    ALLOWED_GEMINI_MODELS: 'object',
+    ALLOWED_CLAUDE_MODELS: 'object',
+    migrateLegacyModel: 'function',
     globalStageModels: 'object',
     globalPreferredModel: 'string',
     globalAllowGradingFallback: 'boolean',
@@ -139,6 +142,15 @@ async function verifyAiServiceContractAndUnitTests() {
   try {
     ai.updateStageModels({ tutor: 'gemini-3.8-flash', ignored: 'bad-model' });
     assert.equal(ai.resolveStageModel('tutor'), 'gemini-3.8-flash');
+    ai.updateStageModels({ tutor: 'gemini-helium', grading: 'gemini-4-neon', question: 'gemini-4-carbon' });
+    assert.equal(ai.resolveStageModel('tutor'), 'gemini-helium');
+    assert.equal(ai.resolveStageModel('grading'), 'gemini-4-neon');
+    assert.equal(ai.resolveStageModel('question'), 'gemini-4-carbon');
+    ai.updateStageModels({ tutor: 'gemini-3.7-flash', grading: 'gemini-3.1-flash-lite', question: 'gemini-3.89-flash' });
+    assert.equal(ai.resolveStageModel('tutor'), 'gemini-3.5-flash-lite');
+    assert.equal(ai.resolveStageModel('grading'), 'gemini-3.5-flash-lite');
+    assert.equal(ai.resolveStageModel('question'), 'gemini-3.8-flash');
+    assert.equal(ai.resolveStageModel('tutor', { preferredModel: 'gemini-3.6-flash' }), 'gemini-3.5-flash-lite');
     assert.equal(ai.resolveStageModel('tutor', { preferredModel: 'claude-haiku-5-5' }), 'claude-haiku-5-5');
     assert.equal(ai.resolveStageModel('grading', { stageModels: { grading: 'claude-sonnet-5-5' } }), 'claude-sonnet-5-5');
     assert.equal(ai.updateAllowGradingFallback(true), true);
@@ -149,16 +161,49 @@ async function verifyAiServiceContractAndUnitTests() {
     ai.updateAllowGradingFallback(origFallback);
   }
 
-  // Unit tests: model normalization
-  assert.equal(ai.normalizeGeminiModel('gemini-3.5-flash-lite'), 'gemini-3.5-flash-lite');
+  // Unit tests: model normalization & legacy migration
+  for (const activeModel of [
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
+    'gemini-4-hydrogen',
+    'gemini-helium',
+    'gemini-4-neon',
+    'gemini-4-carbon'
+  ]) {
+    assert.equal(ai.normalizeGeminiModel(activeModel), activeModel);
+  }
   assert.equal(ai.normalizeGeminiModel('  GEMINI-3.8-FLASH  '), 'gemini-3.8-flash');
+  assert.equal(ai.normalizeGeminiModel('  GEMINI-HELIUM  '), 'gemini-helium');
+  assert.equal(ai.normalizeGeminiModel('  GEMINI-4-NEON  '), 'gemini-4-neon');
+  assert.equal(ai.normalizeGeminiModel('  GEMINI-4-CARBON  '), 'gemini-4-carbon');
+  assert.equal(ai.normalizeGeminiModel('gemini-3.89-flash'), 'gemini-3.8-flash');
+  for (const deletedModel of [
+    'gemini-3.7-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite',
+    'gemini-3.0-flash',
+    'gemini-2.5-flash'
+  ]) {
+    assert.equal(ai.normalizeGeminiModel(deletedModel), 'gemini-3.5-flash-lite');
+  }
   assert.equal(ai.normalizeGeminiModel('claude-sonnet-5-5'), 'gemini-3.5-flash-lite');
   assert.equal(ai.normalizeGeminiModel(''), 'gemini-3.5-flash-lite');
+
+  assert.equal(ai.migrateLegacyModel('gemini-helium'), 'gemini-helium');
+  assert.equal(ai.migrateLegacyModel('gemini-4-neon'), 'gemini-4-neon');
+  assert.equal(ai.migrateLegacyModel('gemini-4-carbon'), 'gemini-4-carbon');
+  assert.equal(ai.migrateLegacyModel('gemini-3.89-flash'), 'gemini-3.8-flash');
+  assert.equal(ai.migrateLegacyModel('gemini-3.1-flash-lite'), 'gemini-3.5-flash-lite');
+  assert.equal(ai.migrateLegacyModel('claude-hybrid'), 'claude-hybrid');
+  assert.equal(ai.migrateLegacyModel('claude-bogus'), null);
+  assert.equal(ai.migrateLegacyModel('invalid-model'), null);
 
   assert.equal(ai.normalizeClaudeModel('claude-hybrid', 'tutor'), 'claude-sonnet-5-5');
   assert.equal(ai.normalizeClaudeModel('claude-hybrid', 'tutor', { hybridRole: 'fast' }), 'claude-haiku-5-5');
   assert.equal(ai.normalizeClaudeModel('claude-hybrid', 'slides'), 'claude-haiku-5-5');
   assert.equal(ai.normalizeClaudeModel('claude-haiku-5-5'), 'claude-haiku-5-5');
+  assert.equal(ai.normalizeClaudeModel('claude-bogus'), 'claude-sonnet-5-5');
 
   // Unit tests: selectRelevantExcerpt
   const shortDoc = '짧은 정의 문단입니다.';

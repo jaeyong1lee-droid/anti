@@ -13,6 +13,44 @@ export { getMatchingTopicContent, selectRelevantExcerpt };
 // 차트 지침(CHART_DIAGRAM_PROMPT)을 붙이지 않는 시나리오 (순수 텍스트/JSON 출력 전용)
 const NO_CHART_PROMPT_SCENARIOS = new Set(['grading', 'general', 'slides', 'ocr', 'source-search']);
 
+export const ALLOWED_GEMINI_MODELS = new Set([
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-4-hydrogen',
+  'gemini-helium',
+  'gemini-4-neon',
+  'gemini-4-carbon'
+]);
+export const ALLOWED_CLAUDE_MODELS = new Set([
+  'claude-hybrid',
+  'claude-sonnet-5-5',
+  'claude-haiku-5-5',
+  'claude-opus-5-5'
+]);
+const LEGACY_GEMINI_REDIRECTS = Object.freeze({
+  'gemini-3.89-flash': 'gemini-3.8-flash'
+});
+const HIGH_REASONING_GEMINI_MODELS = new Set([
+  'gemini-4-hydrogen',
+  'gemini-helium',
+  'gemini-4-neon',
+  'gemini-4-carbon'
+]);
+
+export function migrateLegacyModel(modelName) {
+  if (typeof modelName !== 'string') return null;
+  const name = modelName.trim().toLowerCase();
+  if (!name) return null;
+  if (ALLOWED_CLAUDE_MODELS.has(name)) return name;
+  if (name.startsWith('claude-')) return null;
+  if (Object.prototype.hasOwnProperty.call(LEGACY_GEMINI_REDIRECTS, name)) {
+    return LEGACY_GEMINI_REDIRECTS[name];
+  }
+  if (ALLOWED_GEMINI_MODELS.has(name)) return name;
+  if (name.startsWith('gemini-')) return 'gemini-3.5-flash-lite';
+  return null;
+}
+
 export const DEFAULT_STAGE_MODELS = {
   ppt: 'claude-hybrid',
   question: 'claude-hybrid',
@@ -42,10 +80,12 @@ export function inferStageFromScenario(scenario = 'default', options = {}) {
 export function resolveStageModel(scenario = 'default', options = {}) {
   const stage = inferStageFromScenario(scenario, options);
   if (options && options.stageModels && typeof options.stageModels === 'object' && options.stageModels[stage]) {
-    return options.stageModels[stage];
+    const migrated = migrateLegacyModel(options.stageModels[stage]);
+    if (migrated) return migrated;
   }
   if (options && typeof options.preferredModel === 'string' && options.preferredModel.trim()) {
-    return options.preferredModel.trim();
+    const migrated = migrateLegacyModel(options.preferredModel);
+    if (migrated) return migrated;
   }
   return (globalStageModels && globalStageModels[stage]) || DEFAULT_STAGE_MODELS[stage] || 'gemini-3.5-flash-lite';
 }
@@ -53,9 +93,9 @@ export function resolveStageModel(scenario = 'default', options = {}) {
 export function updateStageModels(nextStageModels = {}) {
   if (!nextStageModels || typeof nextStageModels !== 'object') return globalStageModels;
   for (const k of ['ppt', 'question', 'grading', 'tutor']) {
-    const v = nextStageModels[k];
-    if (typeof v === 'string' && (v.startsWith('gemini-') || v.startsWith('claude-'))) {
-      globalStageModels[k] = v;
+    const migrated = migrateLegacyModel(nextStageModels[k]);
+    if (migrated) {
+      globalStageModels[k] = migrated;
     }
   }
   globalPreferredModel = globalStageModels.tutor || 'gemini-3.5-flash-lite';
@@ -79,15 +119,13 @@ export async function loadPreferredModel() {
 
     const row = await dbQuery.get("SELECT value FROM app_session WHERE key = 'preferred_model'");
     if (row && row.value) {
-      if (row.value === 'gemini-3.89-flash') {
-        globalPreferredModel = 'gemini-3.8-flash';
-        await saveSessionValue('preferred_model', 'gemini-3.8-flash');
-      } else if (row.value.includes('2.5') || row.value.includes('2.0') || row.value.includes('gemini-2')) {
-        console.log(`[Setting Cleanup] Legacy preferred model '${row.value}' detected in DB. Resetting to gemini-3.5-flash-lite.`);
-        globalPreferredModel = 'gemini-3.5-flash-lite';
-        await saveSessionValue('preferred_model', 'gemini-3.5-flash-lite');
-      } else {
-        globalPreferredModel = row.value;
+      const migrated = migrateLegacyModel(row.value);
+      if (migrated && migrated !== row.value) {
+        console.log(`[Setting Cleanup] Legacy preferred model '${row.value}' detected in DB. Migrating to ${migrated}.`);
+        globalPreferredModel = migrated;
+        await saveSessionValue('preferred_model', migrated);
+      } else if (migrated) {
+        globalPreferredModel = migrated;
         console.log(`[Setting Loaded] Preferred Model: ${globalPreferredModel}`);
       }
     }
@@ -95,9 +133,25 @@ export async function loadPreferredModel() {
     if (stageRow && stageRow.value) {
       try {
         const parsedStages = JSON.parse(stageRow.value);
-        updateStageModels(parsedStages);
-        console.log('[Setting Loaded] Stage Models:', JSON.stringify(globalStageModels));
-      } catch (e) {}
+        const migratedStages = updateStageModels(parsedStages);
+        const hasStageMigration = ['ppt', 'question', 'grading', 'tutor'].some(
+          (k) => typeof parsedStages?.[k] === 'string' && migratedStages[k] !== parsedStages[k]
+        );
+        if (hasStageMigration) {
+          console.log('[Setting Cleanup] Legacy stage model(s) migrated in DB:', JSON.stringify(migratedStages));
+          await saveSessionValue('stage_preferred_models', JSON.stringify(migratedStages));
+          if (migratedStages.tutor && row?.value !== migratedStages.tutor) {
+            await saveSessionValue('preferred_model', migratedStages.tutor);
+          }
+        } else {
+          if (migratedStages.tutor && row?.value && row.value !== migratedStages.tutor) {
+            await saveSessionValue('preferred_model', migratedStages.tutor);
+          }
+          console.log('[Setting Loaded] Stage Models:', JSON.stringify(globalStageModels));
+        }
+      } catch (e) {
+        console.warn('[Setting Cleanup] Failed to parse/persist stage_preferred_models:', e?.message || e);
+      }
     } else {
       await saveSessionValue('stage_preferred_models', JSON.stringify(globalStageModels));
     }
@@ -112,14 +166,20 @@ export async function loadPreferredModel() {
 }
 
 export function updatePreferredModel(model) {
-  globalPreferredModel = model;
+  const migrated = migrateLegacyModel(model);
+  if (migrated) {
+    globalPreferredModel = migrated;
+  }
 }
 
 export function normalizeGeminiModel(modelName) {
   if (!modelName || typeof modelName !== 'string') return 'gemini-3.5-flash-lite';
   const name = modelName.trim().toLowerCase();
 
-  if (name.startsWith('gemini-')) {
+  if (Object.prototype.hasOwnProperty.call(LEGACY_GEMINI_REDIRECTS, name)) {
+    return LEGACY_GEMINI_REDIRECTS[name];
+  }
+  if (ALLOWED_GEMINI_MODELS.has(name)) {
     return name;
   }
 
@@ -138,7 +198,7 @@ export function normalizeClaudeModel(modelName, scenario = 'default', options = 
     }
     return 'claude-sonnet-5-5';
   }
-  if (name.startsWith('claude-')) return name;
+  if (ALLOWED_CLAUDE_MODELS.has(name)) return name;
   return 'claude-sonnet-5-5';
 }
 
@@ -608,7 +668,7 @@ async function _callLLMWithFailoverCore(systemInstruction, userPrompt, image = n
       const result = await withLlmConcurrencySlot(deadlineAt, async () => {
         const isPrimaryTutorGemini = (scenario === 'tutor' && actualModelName === primaryActualModel);
         const perCallCapMs = scenario === 'grading'
-          ? ((allowFallback && hasNextDistinctModel) ? 12000 : (actualModelName === 'gemini-4-hydrogen' ? 22000 : 18000))
+          ? ((allowFallback && hasNextDistinctModel) ? 12000 : (HIGH_REASONING_GEMINI_MODELS.has(actualModelName) ? 22000 : 18000))
           : (scenario === 'slides'
               ? 50000
               : (isPrimaryTutorGemini

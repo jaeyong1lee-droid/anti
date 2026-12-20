@@ -1,5 +1,5 @@
 import express from 'express';
-import { globalPreferredModel, resolveStageModel, callLLMWithFailover, startBackendProgressTimer, updateProgress, getMatchingTopicContent } from '../services/aiService.js';
+import { resolveStageModel, callLLMWithFailover, startBackendProgressTimer, updateProgress, getMatchingTopicContent } from '../services/aiService.js';
 import { ENGINEERING_STANDARDS } from '../plugins/engineeringStandards.js';
 import { parseLlmJson, healLatexFormulas, LATEX_CHAT_PROMPT_INSTRUCTIONS, LATEX_PROMPT_INSTRUCTIONS } from '../utils/latexUtils.js';
 import { generateAcronymTutorResponse } from '../plugins/acronymsPlugin.js';
@@ -136,8 +136,9 @@ JSON 반환 포맷:
     const userPrompt = `[수식]: ${mathContent}\n\n[대화 본문 맥락 및 기존정보]:\n${fullText || '(정보 없음)'}`;
 
     let responseText = '';
+    const formulaMeta = {};
     try {
-      responseText = await callLLMWithFailover(systemInstruction, userPrompt, null, 'formula');
+      responseText = await callLLMWithFailover(systemInstruction, userPrompt, null, 'formula', { metaOut: formulaMeta });
       let cleanJsonText = responseText.trim();
       const startIdx = cleanJsonText.indexOf('{');
       const endIdx = cleanJsonText.lastIndexOf('}');
@@ -153,7 +154,7 @@ JSON 반환 포맷:
         concept: result.concept || '',
         structure: result.structure || '',
         memorizationTip: result.memorizationTip || '',
-        modelName: globalPreferredModel || 'gemini-3.0-flash'
+        modelName: formulaMeta.modelUsed || resolveStageModel('formula')
       });
     } catch (err) {
       console.error('Formula suggest title LLM error:', err);
@@ -163,7 +164,7 @@ JSON 반환 포맷:
         concept: '',
         structure: '',
         memorizationTip: '',
-        modelName: globalPreferredModel || 'gemini-3.0-flash'
+        modelName: formulaMeta.modelUsed || resolveStageModel('formula')
       });
     }
   } catch (err) {

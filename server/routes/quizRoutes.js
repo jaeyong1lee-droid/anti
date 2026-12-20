@@ -3891,7 +3891,7 @@ router.delete('/session/exam', async (req, res) => {
   }
 });
 
-// POST /api/search-source -> Dedicated Source Search API assigned to gemini-3.1-flash-lite
+// POST /api/search-source -> Dedicated Source Search API using active stage model
 router.post('/search-source', async (req, res) => {
   try {
     const { query, topicTitle, topicId, category, documentText, progressId } = req.body;
@@ -3917,8 +3917,9 @@ router.post('/search-source', async (req, res) => {
 🚨 [환각 방지 철칙]: 제공된 근거 자료에 명시되지 않은 가짜 KDS/KCS 6자리 번호(예: KDS 11 10 00, KDS 11 34 00 등 실존하지 않는 번호)를 절대로 임의 창작하거나 날조하지 마십시오.`;
     const userPrompt = `[출처 검색 질의]: ${query || topicTitle || '국가 건설기준 KDS/KCS 및 원보고서 지침'}\n[실제 조회된 표준 근거 자료]:\n${groundingBlock || (topicTitle ? `KDS / KCS 국가 건설기준 및 원보고서: ${topicTitle}` : '국가 건설기준 및 원보고서 지침')}`;
     
-    const result = await searchSourceDocumentWithGeminiLite(sysPrompt, userPrompt, null, { progressId });
-    return res.json({ success: true, model: 'gemini-3.1-flash-lite', result });
+    const searchMeta = {};
+    const result = await searchSourceDocumentWithGeminiLite(sysPrompt, userPrompt, null, { progressId, metaOut: searchMeta });
+    return res.json({ success: true, model: searchMeta.modelUsed || resolveStageModel('source-search'), result });
   } catch (err) {
     console.error('POST /api/search-source error:', err);
     return res.status(500).json({ error: err.message });
