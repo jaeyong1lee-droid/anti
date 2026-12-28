@@ -64,3 +64,55 @@ export const compressImage = (base64Str, maxWidth = 1200, maxHeight = 1200, qual
     img.src = base64Str;
   });
 };
+
+export const compressImageFile = (file, maxDimension = 1000, quality = 0.7) => {
+  return new Promise((resolve) => {
+    if (!file || !file.type || !file.type.startsWith('image/')) {
+      resolve(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (readerEvent) => {
+      const image = new window.Image();
+      image.onload = () => {
+        let width = image.width;
+        let height = image.height;
+        if (width > height) {
+          if (width > maxDimension) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          }
+        } else {
+          if (height > maxDimension) {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0, width, height);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const base64Data = dataUrl.split(',')[1];
+        resolve({
+          name: file.name ? (file.name.replace(/\.[^/.]+$/, "") + ".jpg") : "image.jpg",
+          mimeType: 'image/jpeg',
+          data: base64Data
+        });
+      };
+      image.onerror = () => {
+        const base64Data = readerEvent.target.result.split(',')[1];
+        resolve({
+          name: file.name || "image.png",
+          mimeType: file.type || "image/png",
+          data: base64Data
+        });
+      };
+      image.src = readerEvent.target.result;
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+};

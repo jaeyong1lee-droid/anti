@@ -14,66 +14,141 @@ import pdfParse from 'pdf-parse';
 import { getWikipediaKnowledge } from '../services/wikipediaService.js';
 import { getKcscVerificationContext } from '../services/kcscService.js';
 import { fetchStandardGrounding } from '../services/groundingService.js';
-import { getNotebookLmGroundedPromptBlock, verifyQuizQuestionsGrounding, verifyAndHealSingleQuestionGrounding, sanitizeMcqDollarOptions } from '../services/quoteVerifierService.js';
+import { getNotebookLmGroundedPromptBlock, verifyQuizQuestionsGrounding, verifyAndHealSingleQuestionGrounding } from '../services/quoteVerifierService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const router = express.Router();
 
-// Auto-cleanup stale review session keys on server startup (runs once, non-blocking)
-// Deletes review_questions_* keys that haven't been updated in over 60 days
-;(async () => {
-  try {
-    await new Promise(resolve => setTimeout(resolve, 8000)); // wait for DB to be ready
-    const cutoff = isPostgres
-      ? `NOW() - INTERVAL '60 days'`
-      : `datetime('now', '-60 days')`;
-    const result = await dbQuery.run(
+// Throttled non-blocking TTL pruning for stale review sessions (>60 days old, key/updated_at index only)
+const REVIEW_PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+let lastReviewPruneAt = 0;
+let reviewPruneInFlight = null;
+
+function maybePruneExpiredReviewSessions() {
+  const now = Date.now();
+  if (reviewPruneInFlight || (lastReviewPruneAt > 0 && now - lastReviewPruneAt < REVIEW_PRUNE_INTERVAL_MS)) {
+    return;
+  }
+  lastReviewPruneAt = now;
+  const cutoff = isPostgres ? `NOW() - INTERVAL '60 days'` : `datetime('now', '-60 days')`;
+  reviewPruneInFlight = dbQuery
+    .run(
       `DELETE FROM app_session
        WHERE (key LIKE 'review_questions_topic_%' OR key LIKE 'review_questions_schedule_%')
        AND updated_at < ${cutoff}`
-    );
-    if (result.changes > 0) {
-      console.log(`[Session Cleanup] Deleted ${result.changes} stale review session keys (>60 days old).`);
-    }
+    )
+    .then((result) => {
+      if (result && result.changes > 0) {
+        console.log(`[Session Cleanup] Deleted ${result.changes} stale review session keys (>60 days old).`);
+      }
+    })
+    .catch((err) => {
+      console.warn('[Session Cleanup] Prune failed:', err?.message || err);
+    })
+    .finally(() => {
+      reviewPruneInFlight = null;
+    });
+}
 
-    // Auto-heal active review session keys in app_session DB table to scrub all remaining dummy wording
-    // Filtered query to minimize Neon DB network transfer usage
-    const activeSessions = await dbQuery.all(
-      `SELECT key, value FROM app_session 
-       WHERE key LIKE 'review_questions_%' 
-       AND (value LIKE '%특성 1%' OR value LIKE '%특성 2%' OR value LIKE '%A 입력%' OR value LIKE '%수치 계산%')`
-    );
-    let scrubbedCount = 0;
-    for (const s of activeSessions) {
-      if (!s.value) continue;
-      try {
-        let parsed = JSON.parse(s.value);
-        let changed = false;
-        if (Array.isArray(parsed)) {
-          parsed = parsed.map(q => healQuizQuestionObject(q));
-          changed = true;
-        } else if (parsed && Array.isArray(parsed.questions)) {
-          parsed.questions = parsed.questions.map(q => healQuizQuestionObject(q));
-          changed = true;
-        }
-        if (changed) {
-          await dbQuery.run(
-            `UPDATE app_session SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
-            [JSON.stringify(parsed), s.key]
-          );
-          scrubbedCount++;
-        }
-      } catch (err) {}
-    }
-    if (scrubbedCount > 0) {
-      console.log(`[Session Auto-Scrubber] Successfully healed and scrubbed ${scrubbedCount} session keys in DB.`);
-    }
-  } catch (e) {
-    // Non-critical: silently ignore startup cleanup errors
+/**
+ * Parse a single LLM quiz batch response (raw JSON, fenced JSON, trailing commas,
+ * wrapper object, or malformed text fallback) into an array of question objects.
+ */
+export function parseBatchQuestions(responseText, batchName = 'batch', batchModelUsed = null) {
+  if (!responseText || typeof responseText !== 'string') return [];
+  let text = responseText.trim();
+  if (text.startsWith('```')) {
+    text = text.replace(/^```json/i, '').replace(/^```/, '').replace(/```$/, '').trim();
   }
-})();
+  // Sanitize trailing commas before } or ] which causes JSON.parse syntax error
+  text = text.replace(/,(\s*[}\]])/g, '$1');
+  let parsed = null;
+  try {
+    parsed = parseLlmJson(sanitizeJsonControlChars(text));
+  } catch (parseErr) {
+    console.warn(`[Batch ${batchName}] parseLlmJson failed, trying regex extraction:`, parseErr?.message || parseErr);
+    try {
+      parsed = extractJsonArray(responseText);
+    } catch (extractErr) {
+      console.warn(`[Batch ${batchName}] extractJsonArray failed:`, extractErr?.message || extractErr);
+      parsed = [];
+    }
+  }
+  if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
+    const arrayProp =
+      parsed.questions ||
+      parsed.items ||
+      parsed.problems ||
+      parsed.mcqs ||
+      parsed.data ||
+      Object.values(parsed).find((v) => Array.isArray(v));
+    if (Array.isArray(arrayProp)) {
+      parsed = arrayProp;
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+  return batchModelUsed
+    ? parsed.map((item) => (item && typeof item === 'object' ? { ...item, modelUsed: item.modelUsed || batchModelUsed } : item))
+    : parsed;
+}
+
+function normalizeQuestionTypeAndAnswer(q, topicCategory) {
+  const type = String(q.type || '').trim();
+  const subtype = String(q.subtype || '').trim();
+
+  let newType = type;
+  let newSubtype = subtype;
+
+  if (type === '주관식') {
+    if (subtype === '개요') { newType = '주관식 (개요)'; }
+    else if (subtype === '공식') { newType = '주관식 (공식)'; }
+    else if (subtype === '표채우기') { newType = '주관식 (표채우기)'; newSubtype = '표채우기'; }
+    else if (subtype === '단답형') { newType = '주관식 (단답형)'; }
+    else if (subtype === '서술') { newType = '주관식 (서술)'; newSubtype = '서술'; }
+    else if (subtype === '그래프해석') { newType = '주관식 (그래프해석)'; newSubtype = '그래프해석'; }
+  } else if (type === '개요') {
+    newType = '주관식 (개요)';
+    newSubtype = '개요';
+  } else if (type === '공식') {
+    newType = '주관식 (공식)';
+    newSubtype = '공식';
+  } else if (type === '표채우기') {
+    newType = '주관식 (표채우기)';
+    newSubtype = '표채우기';
+  } else if (type === '단답형') {
+    newType = '주관식 (단답형)';
+    newSubtype = '단답형';
+  } else if (type === '서술') {
+    newType = '주관식 (서술)';
+    newSubtype = '서술';
+  } else if (type === '그래프해석') {
+    newType = '주관식 (그래프해석)';
+    newSubtype = '그래프해석';
+  } else if (type === '객관식' || type === '객관식 (4지선다)') {
+    newType = '객관식 (4지선다)';
+  }
+
+  // AI Hallucination Fix: If AI outputs '주관식 (계산)' or similar for a normal topic, force it back to intended types
+  if (newType.includes('계산') && topicCategory !== '계산') {
+    if (newSubtype === '표채우기' || (q.question && (q.question.includes('┌') || q.question.includes('흐름도') || q.question.includes('플로우차트')))) {
+      newType = '주관식 (표채우기)';
+      newSubtype = '표채우기';
+    } else if (q.options && q.options.length > 0) {
+      newType = '객관식 (4지선다)';
+    } else {
+      newType = '주관식 (단답형)';
+      newSubtype = '단답형';
+    }
+  }
+
+  return {
+    ...q,
+    type: newType,
+    subtype: newSubtype
+  };
+}
 
 // Helper function to deduplicate AI questions
 const deduplicateQuestions = (questions) => {
@@ -498,6 +573,7 @@ async function getFormattedTopicInstructions(topicId) {
 
 // POST /api/topics/:id/ai-questions -> Generate AI review questions
 router.post('/topics/:id/ai-questions', async (req, res) => {
+  const routeStartedAt = Date.now();
   const topicId = Number(req.params.id) || req.params.id;
   let resolvedScheduleId;
   let topic = null;
@@ -1131,54 +1207,32 @@ let parsedArray = null;
         localCallLLM(systemInstruction, promptBatch3, null, 'question', { temperature: 1.0, stage: 'question', hybridRole: 'deep', metaOut: b3Meta })
       ]);
 
-      const parseBatch = (responseText, batchName, batchModelUsed = null) => {
-        if (!responseText || typeof responseText !== 'string') return [];
-        let text = responseText.trim();
-        if (text.startsWith('```')) {
-          text = text.replace(/^```json/, '').replace(/^```/, '').replace(/```$/, '').trim();
-        }
-        // Sanitize trailing commas before } or ] which causes JSON.parse syntax error
-        text = text.replace(/,(\s*[}\]])/g, '$1');
-        let parsed = null;
-        try {
-          parsed = parseLlmJson(sanitizeJsonControlChars(text));
-        } catch (parseErr) {
-          console.warn(`[Batch ${batchName}] parseLlmJson failed, trying regex extraction:`, parseErr);
-          try {
-            parsed = extractJsonArray(responseText);
-          } catch (extractErr) {
-            console.warn(`[Batch ${batchName}] extractJsonArray failed:`, extractErr);
-            parsed = [];
-          }
-        }
-        if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
-          const arrayProp = parsed.questions || parsed.items || parsed.problems || parsed.mcqs || parsed.data || Object.values(parsed).find(v => Array.isArray(v));
-          if (Array.isArray(arrayProp)) {
-            parsed = arrayProp;
-          }
-        }
-        if (!Array.isArray(parsed)) return [];
-        return batchModelUsed
-          ? parsed.map(item => (item && typeof item === 'object' ? { ...item, modelUsed: item.modelUsed || batchModelUsed } : item))
-          : parsed;
-      };
+      let q1 = parseBatchQuestions(batch1Text, '1 (주관식 개요/공식/단답)', b1Meta.modelUsed);
+      let q2 = parseBatchQuestions(batch2Text, '2 (주관식 표채우기)', b2Meta.modelUsed);
+      let q3 = parseBatchQuestions(batch3Text, '3 (객관식)', b3Meta.modelUsed);
 
-      let q1 = parseBatch(batch1Text, '1 (주관식 개요/공식/단답)', b1Meta.modelUsed);
-      let q2 = parseBatch(batch2Text, '2 (주관식 표채우기)', b2Meta.modelUsed);
-      let q3 = parseBatch(batch3Text, '3 (객관식)', b3Meta.modelUsed);
-
-      // 🚨 [객관식 누락 방지]: 만약 Batch 3(객관식) 결과가 3개 미만이면 즉시 단독 재시도 보충
+      // 🚨 [객관식 누락 방지]: 만약 Batch 3(객관식) 결과가 3개 미만이면 즉시 단독 재시도 보충 (남은 예산 가드)
       if (q3.length < 3) {
-        console.warn(`[Quiz Gen] Batch 3 (객관식) 부족 감지 (${q3.length}/3). 단독 보충 호출 시작...`);
-        try {
-          const retryB3Meta = {};
-          const retryBatch3Text = await localCallLLM(systemInstruction, promptBatch3, null, 'question', { temperature: 0.7, preferredModel: targetModel, metaOut: retryB3Meta });
-          const retryQ3 = parseBatch(retryBatch3Text, '3 (객관식 보충)', retryB3Meta.modelUsed);
-          if (Array.isArray(retryQ3) && retryQ3.length > 0) {
-            q3 = [...q3, ...retryQ3];
+        const retryRemainingMs = 108000 - (Date.now() - routeStartedAt);
+        if (retryRemainingMs >= 12000) {
+          console.warn(`[Quiz Gen] Batch 3 (객관식) 부족 감지 (${q3.length}/3). 단독 보충 호출 시작 (budget=${Math.min(54000, retryRemainingMs)}ms)...`);
+          try {
+            const retryB3Meta = {};
+            const retryBatch3Text = await localCallLLM(systemInstruction, promptBatch3, null, 'question', {
+              temperature: 0.7,
+              preferredModel: targetModel,
+              metaOut: retryB3Meta,
+              timeoutBudgetMs: Math.min(54000, retryRemainingMs)
+            });
+            const retryQ3 = parseBatchQuestions(retryBatch3Text, '3 (객관식 보충)', retryB3Meta.modelUsed);
+            if (Array.isArray(retryQ3) && retryQ3.length > 0) {
+              q3 = [...q3, ...retryQ3];
+            }
+          } catch (retryErr) {
+            console.warn('[Quiz Gen] Batch 3 retry failed:', retryErr.message);
           }
-        } catch (retryErr) {
-          console.warn('[Quiz Gen] Batch 3 retry failed:', retryErr.message);
+        } else {
+          console.warn(`[Quiz Gen] Batch 3 재시도 생략 (잔여 예산 부족: ${retryRemainingMs}ms).`);
         }
       }
 
@@ -1189,61 +1243,7 @@ let parsedArray = null;
       throw new Error('AI output is not a valid JSON array.');
     }
 
-    const normalizedParsedArray = (parsedArray || []).map(q => {
-      const type = String(q.type || '').trim();
-      const subtype = String(q.subtype || '').trim();
-      
-      let newType = type;
-      let newSubtype = subtype;
-      
-      if (type === '주관식') {
-        if (subtype === '개요') { newType = '주관식 (개요)'; }
-        else if (subtype === '공식') { newType = '주관식 (공식)'; }
-        else if (subtype === '표채우기') { newType = '주관식 (표채우기)'; newSubtype = '표채우기'; }
-        else if (subtype === '단답형') { newType = '주관식 (단답형)'; }
-        else if (subtype === '서술') { newType = '주관식 (서술)'; newSubtype = '서술'; }
-        else if (subtype === '그래프해석') { newType = '주관식 (그래프해석)'; newSubtype = '그래프해석'; }
-      } else if (type === '개요') {
-        newType = '주관식 (개요)';
-        newSubtype = '개요';
-      } else if (type === '공식') {
-        newType = '주관식 (공식)';
-        newSubtype = '공식';
-      } else if (type === '표채우기') {
-        newType = '주관식 (표채우기)';
-        newSubtype = '표채우기';
-      } else if (type === '단답형') {
-        newType = '주관식 (단답형)';
-        newSubtype = '단답형';
-      } else if (type === '서술') {
-        newType = '주관식 (서술)';
-        newSubtype = '서술';
-      } else if (type === '그래프해석') {
-        newType = '주관식 (그래프해석)';
-        newSubtype = '그래프해석';
-      } else if (type === '객관식' || type === '객관식 (4지선다)') {
-        newType = '객관식 (4지선다)';
-      }
-
-      // AI Hallucination Fix: If AI outputs '주관식 (계산)' or similar for a normal topic, force it back to intended types
-      if (newType.includes('계산') && topic.category !== '계산') {
-        if (newSubtype === '표채우기' || (q.question && (q.question.includes('┌') || q.question.includes('흐름도') || q.question.includes('플로우차트')))) {
-          newType = '주관식 (표채우기)';
-          newSubtype = '표채우기';
-        } else if (q.options && q.options.length > 0) {
-          newType = '객관식 (4지선다)';
-        } else {
-          newType = '주관식 (단답형)';
-          newSubtype = '단답형';
-        }
-      }
-      
-      return {
-        ...q,
-        type: newType,
-        subtype: newSubtype
-      };
-    });
+    const normalizedParsedArray = (parsedArray || []).map((q) => normalizeQuestionTypeAndAnswer(q, topic.category));
 
     const finalQuestions = assembleFinalQuestions(normalizedParsedArray, topic, carryOverQuestions, fileText);
 
@@ -1259,12 +1259,14 @@ let parsedArray = null;
       { fileText, kcscGrounding, wikiGrounding }
     );
 
-    // 🚨 [13문제 완결 보장 검증]: 만약 일반 토픽인데 최종 문항 수가 13문항에 미달하는 경우, 부족한 수만큼 즉시 보충 생성
+    // 🚨 [13문제 완결 보장 검증]: 만약 일반 토픽인데 최종 문항 수가 13문항에 미달하는 경우, 남은 예산 가드 하에 보충 생성 + 동일 품질 파이프라인 적용
     if (topic.category !== '계산' && deduplicated.length < 13) {
       const missingCount = 13 - deduplicated.length;
-      console.warn(`[Quiz Gen] 최종 문항 수 미달 (${deduplicated.length}/13). 부족한 ${missingCount}문항 보충 생성 시작...`);
-      try {
-        const backfillPrompt = `
+      const bfRemainingMs = 108000 - (Date.now() - routeStartedAt);
+      if (bfRemainingMs >= 12000) {
+        console.warn(`[Quiz Gen] 최종 문항 수 미달 (${deduplicated.length}/13). 부족한 ${missingCount}문항 보충 생성 시작 (budget=${Math.min(54000, bfRemainingMs)}ms)...`);
+        try {
+          const backfillPrompt = `
 [문제 보충 생성 태스크]:
 현재 토픽 [${topic.title}]에 대한 13개 문제 세트 중 ${missingCount}개 문제가 부족합니다.
 아래 핵심 주제에 관해 다른 문제와 중복되지 않는 새로운 주관식 단답형 또는 객관식 문제 ${missingCount}개를 정확히 생성하십시오.
@@ -1279,21 +1281,35 @@ let parsedArray = null;
   }
 ]
 `;
-        const bfMeta = {};
-        const backfillRaw = await localCallLLM(systemInstruction, backfillPrompt, null, 'question', { temperature: 0.7, preferredModel: targetModel, metaOut: bfMeta });
-        const backfillList = parseBatch(backfillRaw, '보충 문항', bfMeta.modelUsed);
-        for (const bq of backfillList) {
-          if (deduplicated.length >= 13) break;
-          const healedBq = sanitizeMcqDollarOptions(healQuizQuestionObject({
-            ...bq,
-            topic_id: Number(topicId),
-            category: topic.category,
-            question: cleanQuizQuestion(bq.question)
-          }));
-          deduplicated.push(healedBq);
+          const bfMeta = {};
+          const backfillRaw = await localCallLLM(systemInstruction, backfillPrompt, null, 'question', {
+            temperature: 0.7,
+            preferredModel: targetModel,
+            metaOut: bfMeta,
+            timeoutBudgetMs: Math.min(54000, bfRemainingMs)
+          });
+          const backfillList = parseBatchQuestions(backfillRaw, '보충 문항', bfMeta.modelUsed);
+          const processedBackfill = backfillList
+            .map((bq) => normalizeQuestionTypeAndAnswer(bq, topic.category))
+            .map((bq) => (Array.isArray(bq.options) && bq.options.length > 0 ? shuffleMultipleChoice(bq) : bq))
+            .map((bq) => healQuizQuestionObject({
+              ...bq,
+              topic_id: Number(topicId),
+              category: topic.category,
+              question: cleanQuizQuestion(bq.question)
+            }));
+          if (processedBackfill.length > 0) {
+            const groundedBackfill = verifyQuizQuestionsGrounding(
+              processedBackfill,
+              { fileText, kcscGrounding, wikiGrounding }
+            );
+            deduplicated = deduplicateQuestions([...deduplicated, ...groundedBackfill]).slice(0, 13);
+          }
+        } catch (bfErr) {
+          console.warn('[Quiz Gen] 문항 보충 생성 실패:', bfErr.message);
         }
-      } catch (bfErr) {
-        console.warn('[Quiz Gen] 문항 보충 생성 실패:', bfErr.message);
+      } else {
+        console.warn(`[Quiz Gen] 보충 생성 생략 (잔여 예산 부족: ${bfRemainingMs}ms). 현재 ${deduplicated.length}문항으로 저장합니다.`);
       }
     }
 
@@ -1749,6 +1765,7 @@ router.post('/session/review', async (req, res) => {
     if (hasValidSchedule && cleanSid) {
       await saveSessionValue(`review_questions_schedule_${req.body.scheduleId}_sess_${cleanSid}`, value);
     }
+    maybePruneExpiredReviewSessions();
     res.json({ success: true, ok: true });
   } catch (err) {
     console.error('POST /api/session/review error:', err);

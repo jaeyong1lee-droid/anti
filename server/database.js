@@ -3,21 +3,14 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import pg from 'pg';
 import dotenv from 'dotenv';
+import { sanitizeBlobToken } from './utils/envUtils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, '.env') });
 
-// Sanitize BLOB_READ_WRITE_TOKEN to handle copy-paste pollution (e.g. including prefix or quotes)
-if (process.env.BLOB_READ_WRITE_TOKEN) {
-  let token = process.env.BLOB_READ_WRITE_TOKEN.trim();
-  const tokenIdx = token.indexOf('vercel_blob_rw_');
-  if (tokenIdx !== -1) {
-    token = token.substring(tokenIdx);
-  }
-  process.env.BLOB_READ_WRITE_TOKEN = token.replace(/['"]+$/g, '').trim();
-}
+sanitizeBlobToken();
 
 const NEON_DEFAULT_URL = process.env.DATABASE_URL || '';
 
@@ -228,20 +221,51 @@ export const dbQuery = {
 };
 
 let isTablesInitialized = false;
+let initTablesPromise = null;
 
-// Initialize schema
-export async function initDatabase() {
+/**
+ * Create a single-flight async initializer: concurrent calls share one
+ * in-flight promise, completed runs stay cached, and failures reset the lock
+ * so subsequent calls can retry.
+ */
+export function createSingleFlightInit(executor) {
+  let done = false;
+  let inFlight = null;
+  return async (...args) => {
+    if (done) return;
+    if (!inFlight) {
+      inFlight = (async () => {
+        try {
+          const result = await executor(...args);
+          done = true;
+          return result;
+        } catch (err) {
+          inFlight = null;
+          throw err;
+        }
+      })();
+    }
+    return inFlight;
+  };
+}
+
+// Initialize schema (single-flight lock; always throws on connection/CREATE TABLE failure)
+export async function initDatabase(options = {}) {
+  if (options && typeof options.ddlRunner === 'function') {
+    return options.ddlRunner();
+  }
   if (isTablesInitialized) return;
-  try {
-    if (isPostgres) {
-      try {
+  if (initTablesPromise) return initTablesPromise;
+
+  initTablesPromise = (async () => {
+    try {
+      if (isPostgres) {
         console.log('Verifying Cloud PostgreSQL connection...');
         // Execute a quick probe query with retry to ensure database is responsive
         await executeWithRetry(async () => {
           await pgPool.query('SELECT NOW()');
         }, isVercel ? 2 : 5, isVercel ? 300 : 3000);
 
-        
         // 1. topics table: stores studied topics and raw PDF data as a BYTEA
         await pgPool.query(`
           CREATE TABLE IF NOT EXISTS topics (
@@ -354,40 +378,19 @@ export async function initDatabase() {
 
         console.log('Cloud PostgreSQL database tables initialized successfully.');
         await migrateSchedulesTable();
-
-        // One-time cleanup: free redundant BYTEA storage for rows that already have a Vercel Blob URL.
-        // The serve logic correctly falls back to pdf_url when pdf_data is NULL.
-        try {
-          const topicsResult = await pgPool.query(
-            `UPDATE topics SET pdf_data = NULL WHERE pdf_url IS NOT NULL AND pdf_data IS NOT NULL`
-          );
-          if (topicsResult.rowCount > 0) {
-            console.log(`[DB Cleanup] Freed BYTEA for ${topicsResult.rowCount} topics with pdf_url (pdf_data set to NULL).`);
-          }
-          const asResult = await pgPool.query(
-            `UPDATE answersheet_reports SET pdf_data = NULL WHERE pdf_url IS NOT NULL AND pdf_data IS NOT NULL`
-          );
-          if (asResult.rowCount > 0) {
-            console.log(`[DB Cleanup] Freed BYTEA for ${asResult.rowCount} answersheet_reports with pdf_url.`);
-          }
-        } catch (cleanupErr) {
-          console.warn('[DB Cleanup] pdf_data BYTEA cleanup failed (non-critical):', cleanupErr.message);
-        }
-      } catch (pgInitError) {
-        if (isVercel) {
-          throw pgInitError; // Keep failing on Vercel as SQLite is disabled there
-        }
-        console.error('PostgreSQL connection failed at startup. Keeping PostgreSQL active to retry and connect to the Neon cloud database: ', pgInitError.message);
+      } else {
+        await initSQLiteTables();
       }
       isTablesInitialized = true;
-    } else {
-      await initSQLiteTables();
-      isTablesInitialized = true;
+    } catch (error) {
+      isTablesInitialized = false;
+      initTablesPromise = null;
+      console.error('Failed to initialize database tables:', error);
+      throw error;
     }
-  } catch (error) {
-    console.error('Failed to initialize database tables:', error);
-    throw error;
-  }
+  })();
+
+  return initTablesPromise;
 }
 
 async function initSQLiteTables() {
@@ -582,13 +585,6 @@ async function migrateSchedulesTable() {
   } catch (err) {
     console.error('Migration schedules table error:', err);
   }
-}
-
-// Auto init database tables if Postgres env is detected
-if (isPostgres) {
-  initDatabase().catch(err => {
-    console.error('Auto initializing PostgreSQL tables failed:', err);
-  });
 }
 
 // Export default loaded db reference or null

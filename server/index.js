@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { initDatabase, dbQuery, isPostgres } from './database.js';
+import { sanitizeBlobToken } from './utils/envUtils.js';
 import { startBackupScheduler } from './backupManager.js';
 import { loadPreferredModel } from './services/aiService.js';
 import { syncStandardWithDb } from './services/standardsSyncService.js';
@@ -33,15 +34,7 @@ const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, '.env') });
 
-// Sanitize BLOB_READ_WRITE_TOKEN to handle copy-paste pollution
-if (process.env.BLOB_READ_WRITE_TOKEN) {
-  let token = process.env.BLOB_READ_WRITE_TOKEN.trim();
-  const tokenIdx = token.indexOf('vercel_blob_rw_');
-  if (tokenIdx !== -1) {
-    token = token.substring(tokenIdx);
-  }
-  process.env.BLOB_READ_WRITE_TOKEN = token.replace(/['"]+$/g, '').trim();
-}
+sanitizeBlobToken();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -83,22 +76,32 @@ async function initializeAllStandards() {
 }
 
 // Database Initialization Safeguard (Runs BEFORE route handling)
+const DB_INIT_FAIL_COOLDOWN_MS = 30000;
 let isDbInitialized = false;
 let dbInitPromise = null;
+let lastDbInitFailureAt = 0;
+let lastDbInitError = null;
 
 async function ensureDbInitialized() {
   if (isDbInitialized) return;
+  if (!dbInitPromise && lastDbInitFailureAt > 0 && Date.now() - lastDbInitFailureAt < DB_INIT_FAIL_COOLDOWN_MS) {
+    throw lastDbInitError || new Error('Database initialization is in failure cooldown.');
+  }
   if (!dbInitPromise) {
     dbInitPromise = (async () => {
       try {
         console.log('[Startup] Initializing Database connection...');
         await initDatabase();
         isDbInitialized = true;
+        lastDbInitFailureAt = 0;
+        lastDbInitError = null;
         // Non-blocking background sync of standards and preferred model
         initializeAllStandards().catch(e => console.warn('[Background Standards Sync Warning]:', e.message));
         loadPreferredModel().catch(e => console.warn('[Background Model Load Warning]:', e.message));
       } catch (err) {
         console.error('[Startup DB Init Error]:', err.message);
+        lastDbInitFailureAt = Date.now();
+        lastDbInitError = err;
         dbInitPromise = null;
         throw err;
       }
@@ -127,7 +130,7 @@ app.get('/api/progress/:progressId', (req, res) => {
 });
 
 // Clean up expired progress tracks every minute
-setInterval(() => {
+const progressCleanupInterval = setInterval(() => {
   const now = Date.now();
   for (const [id, value] of global.progressTracker.entries()) {
     if (now - value.timestamp > 300000) { // 5 minutes
@@ -135,6 +138,9 @@ setInterval(() => {
     }
   }
 }, 60000);
+if (typeof progressCleanupInterval.unref === 'function') {
+  progressCleanupInterval.unref();
+}
 
 // Initialize DB route (diagnostic)
 app.get('/api/init-db', async (req, res) => {
@@ -142,7 +148,8 @@ app.get('/api/init-db', async (req, res) => {
     await initDatabase();
     res.json({ success: true, message: 'DB tables initialized successfully!', isPostgres });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message, stack: err.stack });
+    console.error('[Init DB Error]:', err);
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -202,7 +209,11 @@ if (fs.existsSync(clientBuildPath)) {
 }
 
 async function startServer() {
-  await ensureDbInitialized();
+  try {
+    await ensureDbInitialized();
+  } catch (err) {
+    console.warn('[Startup] Initial DB init failed; server will listen and retry on incoming requests:', err.message);
+  }
   if (!process.env.VERCEL) {
     startBackupScheduler();
     app.listen(PORT, '0.0.0.0', () => {

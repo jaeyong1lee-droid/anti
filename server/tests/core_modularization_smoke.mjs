@@ -1019,7 +1019,55 @@ async function main() {
   const moduleCount = await verifyAllServerModulesLoad();
   console.log(`[PASS] Server Module ESM Load Check: ${moduleCount} modules loaded cleanly (DB isolated)`);
 
+  await verifyPhase1Hardening();
+  console.log('[PASS] Phase 1 Hardening (parseBatchQuestions 5 cases + createSingleFlightInit lock & retry)');
+
   process.exit(0);
+}
+
+async function verifyPhase1Hardening() {
+  const { parseBatchQuestions } = await import(pathToFileURL(path.join(serverDir, 'routes', 'quizRoutes.js')).href);
+  const { createSingleFlightInit } = await import(pathToFileURL(path.join(serverDir, 'database.js')).href);
+  const { sanitizeBlobToken } = await import(pathToFileURL(path.join(serverDir, 'utils', 'envUtils.js')).href);
+
+  // 1. parseBatchQuestions 5 cases
+  assert.equal(parseBatchQuestions('[{"question":"Q1"}]', 'raw', 'm1')[0].modelUsed, 'm1');
+  assert.equal(parseBatchQuestions('```json\n[{"question":"Q2"}]\n```', 'fenced').length, 1);
+  assert.equal(parseBatchQuestions('[{"question":"Q3",},]', 'trailing').length, 1);
+  assert.equal(parseBatchQuestions('{"questions":[{"question":"Q4"}]}', 'wrapper').length, 1);
+  assert.deepEqual(parseBatchQuestions('not valid json {{{', 'malformed'), []);
+
+  // 2. createSingleFlightInit: concurrent calls execute once, failure resets lock for retry
+  let calls = 0;
+  const initOk = createSingleFlightInit(async () => {
+    calls++;
+    await new Promise((r) => setTimeout(r, 15));
+  });
+  await Promise.all([initOk(), initOk()]);
+  assert.equal(calls, 1, 'Concurrent single-flight calls must run executor exactly once');
+  await initOk();
+  assert.equal(calls, 1, 'Completed single-flight init must stay cached');
+
+  let failCalls = 0;
+  const initFailThenOk = createSingleFlightInit(async () => {
+    failCalls++;
+    await new Promise((r) => setTimeout(r, 10));
+    if (failCalls === 1) throw new Error('transient DB failure');
+  });
+  await assert.rejects(() => initFailThenOk(), /transient DB failure/);
+  await initFailThenOk();
+  assert.equal(failCalls, 2, 'Failed single-flight init must reset lock and succeed on retry');
+
+  // 3. sanitizeBlobToken strips prefix/quotes cleanly
+  const prevTok = process.env.BLOB_READ_WRITE_TOKEN;
+  try {
+    process.env.BLOB_READ_WRITE_TOKEN = 'BLOB_READ_WRITE_TOKEN="vercel_blob_rw_abc123"';
+    sanitizeBlobToken();
+    assert.equal(process.env.BLOB_READ_WRITE_TOKEN, 'vercel_blob_rw_abc123');
+  } finally {
+    if (prevTok === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+    else process.env.BLOB_READ_WRITE_TOKEN = prevTok;
+  }
 }
 
 main().catch((err) => {
