@@ -770,6 +770,26 @@ async function verifySlideMathSanitizerAndExamDataset() {
       name: 'closed numeric math + bare latex',
       input: '$30$ \\sigma_x 증가',
       check: (out) => out === '$30$ $\\sigma_x$ 증가'
+    },
+    {
+      name: 'bare korean subscript formula',
+      input: '\\sigma_{수직} = 3',
+      check: (out) => out === '$\\sigma_{수직} = 3$'
+    },
+    {
+      name: 'bare korean fraction',
+      input: '\\frac{하중}{면적}',
+      check: (out) => out === '$\\frac{하중}{면적}$'
+    },
+    {
+      name: 'bare text LHS equation',
+      input: '\\text{안전율} = \\frac{a}{b}',
+      check: (out) => out === '$\\text{안전율} = \\frac{a}{b}$'
+    },
+    {
+      name: 'bare mathrm LHS equation',
+      input: '\\mathrm{OCR} = \\frac{a}{b}',
+      check: (out) => out === '$\\mathrm{OCR} = \\frac{a}{b}$'
     }
   ];
 
@@ -780,6 +800,11 @@ async function verifySlideMathSanitizerAndExamDataset() {
     '$0.5$ kPa, $\\phi = 30$ 적용',
     '$25$ kN/m³, $\\phi$ 적용',
     '| $30$ | $\\phi$ |',
+    '$\\sigma_{수직}$',
+    '$F_s = \\frac{저항력}{활동력}$',
+    '$q_{허용} = \\frac{q_u}{F_s}$',
+    '$안전율 = \\frac{\\tau_f}{\\tau}$',
+    '$안전율 = \\frac{\\tau_f}{\\tau}$ 그리고 $q_u$',
     '(Origin of plane)',
     'https://example.com/a\\b'
   ];
@@ -944,7 +969,7 @@ async function main() {
   console.log('[PASS] Tutor Budget/Failover (Key #2 503 rescue, Claude fallback, allowFallback:false) & Chart Gating');
 
   await verifySlideMathSanitizerAndExamDataset();
-  console.log('[PASS] Slide Math Sanitizer (20 transform + 8 invariant + 2 currency + KaTeX + normalizeSlideDeck) & exam_127_7');
+  console.log('[PASS] Slide Math Sanitizer (24 transform + 13 invariant + 2 currency + KaTeX + normalizeSlideDeck) & exam_127_7');
 
   const moduleCount = await verifyAllServerModulesLoad();
   console.log(`[PASS] Server Module ESM Load Check: ${moduleCount} modules loaded cleanly (DB isolated)`);

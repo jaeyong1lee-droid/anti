@@ -41,6 +41,16 @@ function stripTextCommands(str) {
   return str.replace(/\\(?:text|mathrm)\{[^{}]*\}/g, '');
 }
 
+function stripBraceAndTextGroups(str) {
+  let out = stripTextCommands(str);
+  let prev;
+  do {
+    prev = out;
+    out = out.replace(/\{[^{}]*\}/g, '');
+  } while (out !== prev);
+  return out;
+}
+
 function isStandaloneCurrency(rawInner, charAfterClose) {
   if (!/^[\d,.\s~]+$/.test(rawInner)) return false;
   if (typeof charAfterClose === 'string' && /^\d/.test(charAfterClose)) return true;
@@ -154,12 +164,29 @@ function expandBareMathSpan(text, trigger) {
   const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
   const bulletLimit = lineStart + getLineStartBulletEnd(text.slice(lineStart, trigger.start));
 
-  // Left expansion
+  // Left expansion (keep balanced \text{...}/\mathrm{...}/{...} atomic so LHS like \text{안전율} = \frac{a}{b} stays intact)
   let left = trigger.start;
   while (left > bulletLimit) {
     const ch = text[left - 1];
     if (ch === '\uE001' || ch === '\uE000' || ch === ';' || ch === ':' || ch === '`') break;
     if (ch === '$' || ch === '\n' || ch === '\r') break;
+    if (ch === '}' ) {
+      // Find matching '{' inside the same line
+      let depth = 1;
+      let p = left - 2;
+      while (p >= bulletLimit && depth > 0) {
+        if (text[p] === '}') depth++;
+        else if (text[p] === '{') depth--;
+        p--;
+      }
+      if (depth !== 0) break;
+      let groupStart = p + 1;
+      const beforeGroup = text.slice(bulletLimit, groupStart);
+      const cmdPrefix = beforeGroup.match(/\\(?:text|mathrm|mathbf|bar|hat|vec|tilde|overline|underline|frac|dfrac|tfrac|sqrt)$/);
+      if (cmdPrefix) groupStart -= cmdPrefix[0].length;
+      left = groupStart;
+      continue;
+    }
     if (KOREAN_RE.test(ch)) break;
     if (ch === '*' && left - 2 >= bulletLimit && text[left - 2] === '*') break;
     if (!isAllowedMathChar(ch)) break;
@@ -327,10 +354,19 @@ export function sanitizeSlideMathText(text) {
         i += 1;
         continue;
       }
-      const innerWithoutText = stripTextCommands(inner);
-      const innerHasKorean = KOREAN_RE.test(innerWithoutText);
+      const innerWithoutGroups = stripBraceAndTextGroups(inner);
+      const innerHasKorean = KOREAN_RE.test(innerWithoutGroups);
       const innerHasPlaceholder = inner.includes(PH_PREFIX);
-      if (inner.trim().length > 0 && !innerHasKorean && !innerHasPlaceholder) {
+      const remainingDollarsOnLine = (s.slice(i, lineEnd).match(/\$/g) || []).length;
+      const eqParts = innerWithoutGroups.trim().split('=');
+      const isBalancedLineKoreanMath =
+        innerHasKorean &&
+        remainingDollarsOnLine % 2 === 0 &&
+        eqParts.length === 2 &&
+        /^[가-힣A-Za-z0-9_']+$/.test(eqParts[0].trim()) &&
+        !KOREAN_RE.test(eqParts[1]) &&
+        /[\\_=^]/.test(inner);
+      if (inner.trim().length > 0 && !innerHasPlaceholder && (!innerHasKorean || isBalancedLineKoreanMath)) {
         out += protect(s.slice(i, closeIdx + 1));
         i = closeIdx + 1;
         continue;

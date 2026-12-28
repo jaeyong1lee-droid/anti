@@ -37,17 +37,23 @@ function getArgValue(flag) {
 }
 
 function loadDatabaseUrl(envFile) {
+  // Explicit --env-file takes precedence over shell env to avoid hitting the wrong DB
+  if (envFile) {
+    const fp = path.resolve(envFile);
+    if (!fs.existsSync(fp)) return '';
+    const content = fs.readFileSync(fp, 'utf8');
+    const m = content.match(/^DATABASE_URL\s*=\s*(.+)$/m);
+    return m && m[1] ? m[1].trim().replace(/^['"]|['"]$/g, '') : '';
+  }
   if (process.env.DATABASE_URL && process.env.DATABASE_URL.trim()) {
     return process.env.DATABASE_URL.trim();
   }
-  const candidates = envFile
-    ? [path.resolve(envFile)]
-    : [
-        path.join(serverDir, '.env'),
-        path.join(serverDir, '..', '.env.local'),
-        path.join(serverDir, '..', '.env.production.local'),
-        path.join(serverDir, '..', '.env.production')
-      ];
+  const candidates = [
+    path.join(serverDir, '.env'),
+    path.join(serverDir, '..', '.env.local'),
+    path.join(serverDir, '..', '.env.production.local'),
+    path.join(serverDir, '..', '.env.production')
+  ];
   for (const fp of candidates) {
     if (!fs.existsSync(fp)) continue;
     const content = fs.readFileSync(fp, 'utf8');
@@ -57,6 +63,16 @@ function loadDatabaseUrl(envFile) {
     }
   }
   return '';
+}
+
+function describeDbTarget(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    return `${parsed.host}${parsed.pathname || ''}`;
+  } catch (e) {
+    console.warn('[DB URL parse warn]', e?.message || e);
+    return '<unparsed>';
+  }
 }
 
 function normalizePgUrl(rawUrl) {
@@ -216,6 +232,7 @@ async function main() {
     process.exit(1);
   }
 
+  console.log(`[Target DB] ${describeDbTarget(rawDbUrl)} (credentials hidden)`);
   const client = new Client({
     connectionString: normalizePgUrl(rawDbUrl),
     ssl: { rejectUnauthorized: false }
