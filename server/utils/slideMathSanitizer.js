@@ -358,13 +358,11 @@ export function sanitizeSlideMathText(text) {
       const innerHasKorean = KOREAN_RE.test(innerWithoutGroups);
       const innerHasPlaceholder = inner.includes(PH_PREFIX);
       const remainingDollarsOnLine = (s.slice(i, lineEnd).match(/\$/g) || []).length;
-      const eqParts = innerWithoutGroups.trim().split('=');
       const isBalancedLineKoreanMath =
         innerHasKorean &&
         remainingDollarsOnLine % 2 === 0 &&
-        eqParts.length === 2 &&
-        /^[가-힣A-Za-z0-9_']+$/.test(eqParts[0].trim()) &&
-        !KOREAN_RE.test(eqParts[1]) &&
+        !/^\s|\s$/.test(inner) &&
+        (inner.match(/\(/g) || []).length === (inner.match(/\)/g) || []).length &&
         /[\\_=^]/.test(inner);
       if (inner.trim().length > 0 && !innerHasPlaceholder && (!innerHasKorean || isBalancedLineKoreanMath)) {
         out += protect(s.slice(i, closeIdx + 1));

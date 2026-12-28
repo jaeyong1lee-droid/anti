@@ -805,6 +805,10 @@ async function verifySlideMathSanitizerAndExamDataset() {
     '$q_{허용} = \\frac{q_u}{F_s}$',
     '$안전율 = \\frac{\\tau_f}{\\tau}$',
     '$안전율 = \\frac{\\tau_f}{\\tau}$ 그리고 $q_u$',
+    '$F_s = 저항력 / 활동력$',
+    '$안전율(F_s) = \\frac{a}{b}$',
+    '$허용 지지력 = \\frac{q_u}{3}$',
+    '$안전율 \\ge 1.5$',
     '(Origin of plane)',
     'https://example.com/a\\b'
   ];
@@ -969,7 +973,7 @@ async function main() {
   console.log('[PASS] Tutor Budget/Failover (Key #2 503 rescue, Claude fallback, allowFallback:false) & Chart Gating');
 
   await verifySlideMathSanitizerAndExamDataset();
-  console.log('[PASS] Slide Math Sanitizer (24 transform + 13 invariant + 2 currency + KaTeX + normalizeSlideDeck) & exam_127_7');
+  console.log('[PASS] Slide Math Sanitizer (24 transform + 17 invariant + 2 currency + KaTeX + normalizeSlideDeck) & exam_127_7');
 
   const moduleCount = await verifyAllServerModulesLoad();
   console.log(`[PASS] Server Module ESM Load Check: ${moduleCount} modules loaded cleanly (DB isolated)`);

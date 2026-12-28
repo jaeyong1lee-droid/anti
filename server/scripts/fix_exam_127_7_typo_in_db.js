@@ -31,8 +31,20 @@ const TYPO = '펴면기점';
 const FIXED = '평면기점';
 
 function getArgValue(flag) {
+  const eqPrefix = `${flag}=`;
+  const eqHit = process.argv.find((arg) => arg.startsWith(eqPrefix));
+  if (eqHit) {
+    const val = eqHit.slice(eqPrefix.length).trim();
+    if (!val) throw new Error(`Missing path value for ${flag}=`);
+    return val;
+  }
   const idx = process.argv.indexOf(flag);
-  if (idx !== -1 && idx + 1 < process.argv.length) return process.argv[idx + 1];
+  if (idx !== -1) {
+    if (idx + 1 >= process.argv.length || process.argv[idx + 1].startsWith('--')) {
+      throw new Error(`Missing path value for ${flag}`);
+    }
+    return process.argv[idx + 1];
+  }
   return null;
 }
 
