@@ -205,24 +205,145 @@ export const parseAcronymContent = (content) => {
   return { acronym, sentence, rows };
 };
 
+function stripOuterPipes(line) {
+  let trimmed = String(line || '').trim();
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) trimmed = trimmed.slice(0, -1);
+  return trimmed;
+}
+
+function splitNaivePipes(inner) {
+  const cells = [];
+  let buf = '';
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (ch === '\\' && i + 1 < inner.length && inner[i + 1] === '|') {
+      buf += '\\|';
+      i++;
+      continue;
+    }
+    if (ch === '|') {
+      cells.push(buf.trim());
+      buf = '';
+      continue;
+    }
+    buf += ch;
+  }
+  cells.push(buf.trim());
+  return cells;
+}
+
+function hasClosingDollarOnLine(str, startIdx, isDouble) {
+  const delimLen = isDouble ? 2 : 1;
+  for (let j = startIdx + delimLen; j < str.length; j++) {
+    if (str[j] === '\\') {
+      j++;
+      continue;
+    }
+    if (isDouble) {
+      if (str[j] === '$' && str[j + 1] === '$') return j;
+    } else if (str[j] === '$' && str[j + 1] !== '$') {
+      return j;
+    }
+  }
+  return -1;
+}
+
+export function splitMarkdownRowSafe(line, expectedCols = null) {
+  const inner = stripOuterPipes(line);
+  const naiveCells = splitNaivePipes(inner);
+  if (expectedCols !== null && expectedCols > 0 && naiveCells.length === expectedCols) {
+    return naiveCells;
+  }
+
+  const cells = [];
+  let buf = '';
+  let inMath = false;
+  let mathDouble = false;
+
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (ch === '\\' && i + 1 < inner.length && (inner[i + 1] === '|' || inner[i + 1] === '$')) {
+      buf += ch + inner[i + 1];
+      i++;
+      continue;
+    }
+    if (ch === '$') {
+      const isDouble = inner[i + 1] === '$';
+      if (!inMath) {
+        if (hasClosingDollarOnLine(inner, i, isDouble) !== -1) {
+          inMath = true;
+          mathDouble = isDouble;
+          buf += isDouble ? '$$' : '$';
+          if (isDouble) i++;
+          continue;
+        }
+      } else if (isDouble === mathDouble) {
+        inMath = false;
+        buf += isDouble ? '$$' : '$';
+        if (isDouble) i++;
+        continue;
+      }
+    }
+    if (ch === '|' && !inMath) {
+      cells.push(buf.trim());
+      buf = '';
+      continue;
+    }
+    buf += ch;
+  }
+  cells.push(buf.trim());
+  if (expectedCols !== null && expectedCols > 0 && cells.length < expectedCols && naiveCells.length >= expectedCols) {
+    return naiveCells;
+  }
+  return cells;
+}
+
+function isMdSeparatorLine(line) {
+  const t = String(line || '').trim();
+  return t.includes('-') && t.includes('|') && /^[\s|:\-]+$/.test(t);
+}
+
+export function normalizeMarkdownBrBoundaries(rawStr) {
+  let s = typeof rawStr === 'string' ? rawStr : String(rawStr || '');
+  s = s.replace(/(^|\n)([^|\n]+?)\s*<br\s*\/?>\s*(?=\|)/gi, '$1$2\n');
+  s = s.replace(/\|\s*<br\s*\/?>\s*([^|\n]+)(?=\n|$)/gi, '|\n$1');
+  const outLines = [];
+  for (const line of s.split('\n')) {
+    if (!/\|\s*(?:<br\s*\/?>\s*)+(?=\|)/i.test(line)) {
+      outLines.push(line);
+      continue;
+    }
+    const candidateRows = line.split(/\|\s*(?:<br\s*\/?>\s*)+(?=\|)/i);
+    const hasSepRow = candidateRows.some((r) => isMdSeparatorLine(r.endsWith('|') ? r : `${r}|`));
+    const hasMultiColRows =
+      candidateRows.length >= 2 &&
+      candidateRows.every((r) => (r.match(/\|/g) || []).length >= 2);
+    if (hasSepRow || hasMultiColRows) {
+      outLines.push(line.replace(/\|\s*(?:<br\s*\/?>\s*)+(?=\|)/gi, '|\n'));
+    } else {
+      outLines.push(line);
+    }
+  }
+  return outLines.join('\n');
+}
+
 export function parseMarkdownTable(questionText) {
   if (!questionText) return null;
   const cleanStr = typeof questionText === 'string' ? questionText : String(questionText);
-  const normalizedStr = cleanStr.replace(/<br\s*\/?>/gi, '\n');
+  const normalizedStr = normalizeMarkdownBrBoundaries(cleanStr);
   const lines = normalizedStr.split('\n');
   
   for (let i = 0; i < lines.length - 1; i++) {
     const line = lines[i].trim();
     if (line.includes('|')) {
       const nextLine = lines[i + 1].trim();
-      const isSeparator = nextLine.includes('-') && nextLine.includes('|') && /^[\s|:\-]+$/.test(nextLine);
+      const isSeparator = isMdSeparatorLine(nextLine);
       if (isSeparator) {
-        const parseRow = (l) => {
-          let trimmed = l.trim();
-          if (trimmed.startsWith('|')) trimmed = trimmed.substring(1);
-          if (trimmed.endsWith('|')) trimmed = trimmed.substring(0, trimmed.length - 1);
-          return trimmed.split('|').map(cell => cell.replace(/<[^>]*>/g, '').trim());
-        };
+        const expectedCols = splitNaivePipes(stripOuterPipes(nextLine)).length;
+        const parseRow = (l) => splitMarkdownRowSafe(l, expectedCols).map((cell) =>
+          String(cell || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').trim()
+        );
 
         const headers = parseRow(lines[i]);
         const dataRows = [];

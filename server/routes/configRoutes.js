@@ -7,16 +7,24 @@ import { defaultOverviews } from '../plugins/overviewsPlugin.js';
 
 const router = express.Router();
 
-// Config In-Memory Cache to bypass DB queries on high frequency reads
+// Config In-Memory Cache (scoped strictly to GET /api/preferred-model) with 30s TTL
+const CONFIG_CACHE_TTL_MS = 30000;
 const configMemoryCache = new Map();
+let configCacheUpdatedAt = 0;
 
-// GET /api/preferred-model
-router.get('/preferred-model', async (req, res) => {
-  if (
+function isConfigCacheFresh() {
+  return (
+    configCacheUpdatedAt > 0 &&
+    Date.now() - configCacheUpdatedAt < CONFIG_CACHE_TTL_MS &&
     configMemoryCache.has('preferred_model') &&
     configMemoryCache.has('stage_preferred_models') &&
     configMemoryCache.has('grading_allow_fallback')
-  ) {
+  );
+}
+
+// GET /api/preferred-model
+router.get('/preferred-model', async (req, res) => {
+  if (isConfigCacheFresh()) {
     return res.json({
       model: configMemoryCache.get('preferred_model'),
       stageModels: configMemoryCache.get('stage_preferred_models'),
@@ -43,6 +51,7 @@ router.get('/preferred-model', async (req, res) => {
     configMemoryCache.set('preferred_model', globalPreferredModel);
     configMemoryCache.set('stage_preferred_models', { ...globalStageModels });
     configMemoryCache.set('grading_allow_fallback', Boolean(globalAllowGradingFallback));
+    configCacheUpdatedAt = Date.now();
   } catch (err) {
     console.warn("Failed to load preferred model from DB in GET /api/preferred-model:", err.message);
   }
@@ -138,161 +147,82 @@ router.post('/verify-pin', (req, res) => {
   }
 });
 
-// GET /api/session/formula
-router.get('/session/formula', async (req, res) => {
-  try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const rows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['formula_questions']);
-    if (rows.length > 0 && rows[0].value) {
-      const parsed = JSON.parse(rows[0].value);
-      if (parsed && Array.isArray(parsed.formulaQuestions)) {
-        parsed.formulaQuestions = parsed.formulaQuestions.map(q => healFormulaQuestionObject(q));
+function registerSessionRoutes(targetRouter, spec) {
+  const { path: routePath, dbKey, bodyKey, emptyFallback = () => null, transformOnRead, transformOnWrite } = spec;
+
+  targetRouter.get(routePath, async (req, res) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      const rows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', [dbKey]);
+      if (rows.length > 0 && rows[0].value) {
+        const parsed = JSON.parse(rows[0].value);
+        if (transformOnRead && parsed && Array.isArray(parsed[bodyKey])) {
+          parsed[bodyKey] = parsed[bodyKey].map((item) => transformOnRead(item));
+        }
+        res.json({ data: parsed });
+      } else {
+        res.json({ data: emptyFallback() });
       }
-      res.json({ data: parsed });
-    } else {
-      res.json({ data: null });
+    } catch (err) {
+      console.error(`GET /api${routePath} error:`, err);
+      res.json({ data: emptyFallback() });
     }
-  } catch (err) {
-    console.error('GET /api/session/formula error:', err);
-    res.json({ data: null });
-  }
-});
+  });
 
-// POST /api/session/formula
-router.post('/session/formula', async (req, res) => {
-  try {
-    const { formulaQuestions } = req.body;
-    const healedQuestions = Array.isArray(formulaQuestions)
-      ? formulaQuestions.map(healFormulaQuestionObject)
-      : formulaQuestions;
-    const value = JSON.stringify({ formulaQuestions: healedQuestions });
-    await saveSessionValue('formula_questions', value);
-    res.json({ ok: true });
-  } catch (err) {
-    console.error('POST /api/session/formula error:', err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// GET /api/session/tables
-router.get('/session/tables', async (req, res) => {
-  try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const rows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['formula_tables']);
-    if (rows.length > 0 && rows[0].value) {
-      const parsed = JSON.parse(rows[0].value);
-      res.json({ data: parsed });
-    } else {
-      res.json({ data: null });
+  targetRouter.post(routePath, async (req, res) => {
+    try {
+      const rawItems = req.body[bodyKey];
+      const finalItems = transformOnWrite && Array.isArray(rawItems)
+        ? rawItems.map(transformOnWrite)
+        : rawItems;
+      const value = JSON.stringify({ [bodyKey]: finalItems });
+      await saveSessionValue(dbKey, value);
+      res.json({ ok: true });
+    } catch (err) {
+      console.error(`POST /api${routePath} error:`, err);
+      res.status(500).json({ error: err.message });
     }
-  } catch (err) {
-    console.error('GET /api/session/tables error:', err);
-    res.json({ data: null });
-  }
-});
+  });
+}
 
-// POST /api/session/tables
-router.post('/session/tables', async (req, res) => {
-  try {
-    const { formulaTables } = req.body;
-    const value = JSON.stringify({ formulaTables });
-    await saveSessionValue('formula_tables', value);
-    res.json({ ok: true });
-  } catch (err) {
-    console.error('POST /api/session/tables error:', err);
-    res.status(500).json({ error: err.message });
+const SESSION_SPECS = [
+  {
+    path: '/session/formula',
+    dbKey: 'formula_questions',
+    bodyKey: 'formulaQuestions',
+    emptyFallback: () => null,
+    transformOnRead: healFormulaQuestionObject,
+    transformOnWrite: healFormulaQuestionObject
+  },
+  {
+    path: '/session/tables',
+    dbKey: 'formula_tables',
+    bodyKey: 'formulaTables',
+    emptyFallback: () => null
+  },
+  {
+    path: '/session/acronyms',
+    dbKey: 'formula_acronyms',
+    bodyKey: 'formulaAcronyms',
+    emptyFallback: () => ({ formulaAcronyms: defaultAcronyms })
+  },
+  {
+    path: '/session/overviews',
+    dbKey: 'formula_overviews',
+    bodyKey: 'formulaOverviews',
+    emptyFallback: () => ({ formulaOverviews: defaultOverviews })
+  },
+  {
+    path: '/session/mixed-completed',
+    dbKey: 'mixed_completed_dates',
+    bodyKey: 'completedDates',
+    emptyFallback: () => ({ completedDates: [] })
   }
-});
+];
 
-// GET /api/session/acronyms
-router.get('/session/acronyms', async (req, res) => {
-  try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const rows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['formula_acronyms']);
-    if (rows.length > 0 && rows[0].value) {
-      const parsed = JSON.parse(rows[0].value);
-      res.json({ data: parsed });
-    } else {
-      res.json({ data: { formulaAcronyms: defaultAcronyms } });
-    }
-  } catch (err) {
-    console.error('GET /api/session/acronyms error:', err);
-    res.json({ data: { formulaAcronyms: defaultAcronyms } });
-  }
-});
-
-// POST /api/session/acronyms
-router.post('/session/acronyms', async (req, res) => {
-  try {
-    const { formulaAcronyms } = req.body;
-    const value = JSON.stringify({ formulaAcronyms });
-    await saveSessionValue('formula_acronyms', value);
-    res.json({ ok: true });
-  } catch (err) {
-    console.error('POST /api/session/acronyms error:', err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// GET /api/session/overviews
-router.get('/session/overviews', async (req, res) => {
-  try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const rows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['formula_overviews']);
-    if (rows.length > 0 && rows[0].value) {
-      const parsed = JSON.parse(rows[0].value);
-      res.json({ data: parsed });
-    } else {
-      res.json({ data: { formulaOverviews: defaultOverviews } });
-    }
-  } catch (err) {
-    console.error('GET /api/session/overviews error:', err);
-    res.json({ data: { formulaOverviews: defaultOverviews } });
-  }
-});
-
-// POST /api/session/overviews
-router.post('/session/overviews', async (req, res) => {
-  try {
-    const { formulaOverviews } = req.body;
-    const value = JSON.stringify({ formulaOverviews });
-    await saveSessionValue('formula_overviews', value);
-    res.json({ ok: true });
-  } catch (err) {
-    console.error('POST /api/session/overviews error:', err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// GET /api/session/mixed-completed
-router.get('/session/mixed-completed', async (req, res) => {
-  try {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    const rows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['mixed_completed_dates']);
-    if (rows.length > 0 && rows[0].value) {
-      const parsed = JSON.parse(rows[0].value);
-      res.json({ data: parsed });
-    } else {
-      res.json({ data: { completedDates: [] } });
-    }
-  } catch (err) {
-    console.error('GET /api/session/mixed-completed error:', err);
-    res.json({ data: { completedDates: [] } });
-  }
-});
-
-// POST /api/session/mixed-completed
-router.post('/session/mixed-completed', async (req, res) => {
-  try {
-    const { completedDates } = req.body;
-    const value = JSON.stringify({ completedDates });
-    await saveSessionValue('mixed_completed_dates', value);
-    res.json({ ok: true });
-  } catch (err) {
-    console.error('POST /api/session/mixed-completed error:', err);
-    res.status(500).json({ error: err.message });
-  }
-});
+for (const spec of SESSION_SPECS) {
+  registerSessionRoutes(router, spec);
+}
 
 // GET /api/options/:key
 router.get('/options/:key', async (req, res) => {

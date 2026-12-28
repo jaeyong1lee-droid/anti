@@ -1,7 +1,8 @@
 import express from 'express';
 import pdfParse from 'pdf-parse';
 import { dbQuery } from '../database.js';
-import { callLLMWithFailover, analyzeStandardsBeforeTask, getTopicText, getMatchingTopicContent, startBackendProgressTimer, updateProgress, stopBackendProgressTimer, globalAllowGradingFallback, resolveStageModel } from '../services/aiService.js';
+import { callLLMWithFailover, getTopicText, getMatchingTopicContent, startBackendProgressTimer, updateProgress, stopBackendProgressTimer, globalAllowGradingFallback, resolveStageModel } from '../services/aiService.js';
+import { parseOverviewContentServer, parseAnyTableServer, parseMarkdownTableServer } from '../utils/tableOverviewParser.js';
 import { healQuizQuestionObject, parseLlmJson, LATEX_PROMPT_INSTRUCTIONS } from '../utils/latexUtils.js';
 import * as fileUtils from '../utils/fileUtils.js';
 import { gradeSubjective, GRADING_STANDARDS, gradingStandardsList } from '../plugins/gradingPlugin.js';
@@ -67,22 +68,17 @@ router.post('/grade-subjective', async (req, res) => {
     ? engineeringStandardsList.map(s => s.content).join('\n\n')
     : ENGINEERING_STANDARDS;
 
-  let standardsAnalysis = '';
   let progressTimer = null;
   if (progressId && !suppressSharedProgress) {
-    standardsAnalysis = await analyzeStandardsBeforeTask(progressId, question || '주관식 채점', dynamicGradingStandards, 'grading');
     const modelUpper = resolvedGradingModel.toUpperCase();
     progressTimer = startBackendProgressTimer(progressId, 1, `1단계: ${modelUpper} 엔진으로 제출 답안 채점 중...`, 85, 800, 4);
   }
 
   const requestDeadlineAt = Date.now() + 38000;
   const localCallLLM = (sys, prompt, img, scenario, opts) => {
-    const enrichedPrompt = standardsAnalysis 
-      ? `[🚨 0단계 AI가 사전 분석한 절대 채점 지침 준수 주의사항]:\n${standardsAnalysis}\n\n${prompt}` 
-      : prompt;
     const targetTemp = typeof temperature === 'number' ? temperature : 0.2;
     const finalTemp = (opts && typeof opts.temperature === 'number') ? opts.temperature : targetTemp;
-    return callLLMWithFailover(sys, enrichedPrompt, img, scenario, {
+    return callLLMWithFailover(sys, prompt, img, scenario, {
       ...opts,
       stage: 'grading',
       preferredModel: (opts && typeof opts.preferredModel === 'string' && opts.preferredModel.trim())
@@ -314,38 +310,6 @@ router.get('/question-feedback/all', async (req, res) => {
   }
 });
 
-function parseOverviewContentServer(content) {
-  const result = { definition: '', mechanism: '' };
-  if (!content || typeof content !== 'string') return result;
-
-  const lines = content.split('\n');
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed === '|') continue;
-    if (trimmed.includes(':---') || (trimmed.startsWith('|') && trimmed.includes('구분') && trimmed.includes('내용'))) {
-      continue;
-    }
-
-    const sectionMatch = trimmed.match(/^\|\s*([^|]+)\s*\|?\s*([\s\S]*)$/);
-    if (sectionMatch) {
-      const rawKey = sectionMatch[1].trim();
-      let rawVal = sectionMatch[2].trim();
-      if (rawVal.endsWith('|')) {
-        rawVal = rawVal.slice(0, -1).trim();
-      }
-
-      if (rawKey.includes('개요')) {
-        result.definition = rawVal;
-      } else if (rawKey.includes('메커니즘')) {
-        result.mechanism = rawVal;
-      }
-    }
-  }
-  return result;
-}
-
-
-
 function cleanQuestionJunk(qText) {
   if (!qText || typeof qText !== 'string') return qText;
   let cleaned = qText;
@@ -368,104 +332,16 @@ function cleanQuestionJunk(qText) {
   return cleaned;
 }
 
-function parseAnyTableServer(tableStr) {
-  if (!tableStr || typeof tableStr !== 'string') return null;
-
-  if (tableStr.includes('<table') || tableStr.includes('<tr')) {
-    const headers = [];
-    const rows = [];
-
-    const thMatches = tableStr.match(/<th[^>]*>(.*?)<\/th\s*>/gis);
-    if (thMatches) {
-      thMatches.forEach(th => {
-        const text = th.replace(/<[^>]*>/g, '').trim();
-        headers.push(text);
-      });
-    }
-
-    const trMatches = tableStr.match(/<tr[^>]*>(.*?)<\/tr\s*>/gis);
-    if (trMatches) {
-      trMatches.forEach((tr, rIdx) => {
-        if (rIdx === 0 && thMatches && thMatches.length > 0) return;
-
-        const rowCells = [];
-        const tdMatches = tr.match(/<td[^>]*>(.*?)<\/td\s*>/gis);
-        if (tdMatches) {
-          tdMatches.forEach(td => {
-            const text = td.replace(/<[^>]*>/g, '').trim();
-            rowCells.push(text);
-          });
-          if (rowCells.length > 0) {
-            rows.push(rowCells);
-          }
-        }
-      });
-    }
-
-    if (headers.length > 0 && rows.length > 0) {
-      return { headers, rows };
-    }
-  }
-
-  return parseMarkdownTableServer(tableStr);
-}
-
-function parseMarkdownTableServer(questionText) {
-  if (!questionText) return null;
-  const lines = questionText.split('\n');
-  let startIdx = -1;
-  let endIdx = -1;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (line.startsWith('|') && line !== '|') {
-      if (startIdx === -1) {
-        startIdx = i;
-      }
-      endIdx = i;
-    } else {
-      if (startIdx !== -1) {
-        break;
-      }
-    }
-  }
-
-  const parseRowCells = (rowText) => {
-    let cells = rowText.split('|').map(c => c.trim());
-    while (cells.length > 0 && cells[0] === '') cells.shift();
-    while (cells.length > 0 && cells[cells.length - 1] === '') cells.pop();
-    return cells;
-  };
-
-  if (startIdx !== -1 && endIdx !== -1 && (endIdx - startIdx) >= 2) {
-    const headers = parseRowCells(lines[startIdx]);
-    
-    const separatorLine = lines[startIdx + 1];
-    if (separatorLine.includes('---')) {
-      const rows = [];
-      for (let i = startIdx + 2; i <= endIdx; i++) {
-        const rowCells = parseRowCells(lines[i]);
-        rows.push(rowCells);
-      }
-      return { headers, rows };
-    }
-  }
-  return null;
-}
-
 // POST /api/question/regenerate -> Regenerate a single question
 router.post('/question/regenerate', async (req, res) => {
   const { mode, topicId, currentQuestion, questionIdx, allQuestions, targetTypeSelection, latestTableContent, formulaTables } = req.body;
   const progressId = req.query.progressId || req.body.progressId;
-  let standardsAnalysis = '';
   let progressTimer = null;
   const localCallLLM = (sys, prompt, img, scenario, opts) => {
-    const enrichedPrompt = standardsAnalysis ? `[🚨 0단계 AI가 사전 분석한 절대 지침 준수 주의사항]:\n${standardsAnalysis}\n\n${prompt}` : prompt;
     const resolvedModel = resolveStageModel('question', { stage: 'question', stageModels: req.body?.stageModels, preferredModel: req.body?.preferredModel || req.query?.preferredModel });
-    return callLLMWithFailover(sys, enrichedPrompt, img, scenario, { ...opts, stage: 'question', preferredModel: resolvedModel, progressId, hybridRole: 'deep' });
+    return callLLMWithFailover(sys, prompt, img, scenario, { ...opts, stage: 'question', preferredModel: resolvedModel, progressId, hybridRole: 'deep' });
   };
   if (progressId) {
-    standardsAnalysis = await analyzeStandardsBeforeTask(progressId, currentQuestion?.question || '문항 재생성', getActiveGenerationStandards(), 'generation');
     progressTimer = startBackendProgressTimer(progressId, 1, '1단계: AI 문항 재생성 시작...', 50, 1500, 5);
   }
 
@@ -1200,10 +1076,7 @@ router.post('/question/adjust', async (req, res) => {
   };
 
   let progressTimer = null;
-  let standardsAnalysis = '';
   if (progressId) {
-    const targetQText = currentQuestion ? currentQuestion.question : '의견 조절';
-    standardsAnalysis = await analyzeStandardsBeforeTask(progressId, targetQText, getActiveGenerationStandards(), 'generation');
     progressTimer = startBackendProgressTimer(progressId, 1, '1단계: AI 의견 반영 조절 시작...', 50, 1500, 5);
   }
 

@@ -1469,23 +1469,6 @@ router.get('/dashboard/weak-points', async (req, res) => {
 
 // Helper database schema check functions
 
-
-async function ensureAnswersheetReportsTable() {
-  try {
-    await dbQuery.run(`
-      CREATE TABLE IF NOT EXISTS answersheet_reports (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        pdf_name TEXT,
-        pdf_data BLOB,
-        pdf_url TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-  } catch (e) {
-    console.warn('ensureAnswersheetReportsTable warning:', e.message);
-  }
-}
-
 // POST /api/topics/suggest-title
 router.post('/topics/suggest-title', async (req, res) => {
   try {
@@ -1677,105 +1660,5 @@ router.post('/table/regenerate', async (req, res) => {
   }
 });
 
-// POST /api/session/answersheet/upload
-router.post('/session/answersheet/upload', upload.single('pdf'), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ error: '업로드된 파일이 없습니다.' });
-    }
-    const pdfName = req.body.fileNameUtf8 || req.file.originalname || '';
-
-    let pdfUrl = null;
-    let dbPdfData = req.file.buffer;
-
-    if (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID) {
-      try {
-        const blob = await put(`answersheets/${Date.now()}_${pdfName}`, req.file.buffer, {
-          access: 'private',
-          contentType: req.file.mimetype || 'application/pdf',
-        });
-        pdfUrl = blob.url;
-        dbPdfData = null; // Clear binary from database
-        console.log(`Successfully uploaded answersheet report binary to Vercel Blob: ${pdfUrl}`);
-      } catch (blobErr) {
-        console.error('Failed to upload answersheet report to Vercel Blob, falling back to database storage:', blobErr);
-      }
-    }
-
-    // Save the original file to SQLite/Postgres db
-    await ensureAnswersheetReportsTable();
-    const insertReportSql = `
-      INSERT INTO answersheet_reports (pdf_name, pdf_data, pdf_url)
-      VALUES (?, ?, ?)
-    `;
-    const reportResult = await dbQuery.run(insertReportSql, [
-      pdfName,
-      dbPdfData,
-      pdfUrl
-    ]);
-    const reportId = reportResult.id;
-
-    res.json({
-      theories: [{
-        title: pdfName.replace(/\.[^/.]+$/, ""), // Remove file extension
-        concept: '업로드한 본문 보고서가 연동되었습니다.',
-        assumptions: '',
-        formula: '',
-        answer: '',
-        answersheet_report_id: reportId,
-        pdf_name: pdfName
-      }]
-    });
-  } catch (err) {
-    console.error('POST /api/session/answersheet/upload error:', err);
-    res.status(500).json({ error: err.message || 'PDF/HTML 업로드에 실패했습니다.' });
-  }
-});
-
-// POST /api/session/answersheet/add-from-topic
-router.post('/session/answersheet/add-from-topic', async (req, res) => {
-  const { topicId } = req.body;
-  try {
-    // 1. Fetch topic from DB
-    const topic = await dbQuery.get('SELECT title, category, pdf_name, pdf_data, pdf_url FROM topics WHERE id = ?', [topicId]);
-    if (!topic) {
-      return res.status(404).json({ error: '해당 토픽을 찾을 수 없습니다.' });
-    }
-    if (!topic.pdf_data && !topic.pdf_url) {
-      return res.status(400).json({ error: '해당 토픽에 첨부된 원본 보고서 파일이 없습니다.' });
-    }
-
-    const pdfName = topic.pdf_name || '';
-
-    // 2. Save to answersheet_reports
-    await ensureAnswersheetReportsTable();
-    const insertReportSql = `
-      INSERT INTO answersheet_reports (pdf_name, pdf_data, pdf_url)
-      VALUES (?, ?, ?)
-    `;
-    const reportResult = await dbQuery.run(insertReportSql, [
-      pdfName,
-      topic.pdf_data,
-      topic.pdf_url
-    ]);
-    const reportId = reportResult.id;
-
-    res.json({
-      theories: [{
-        title: topic.title,
-        concept: '연동된 토픽의 본문 보고서입니다.',
-        assumptions: '',
-        formula: '',
-        answer: '',
-        answersheet_report_id: reportId,
-        pdf_name: pdfName,
-        category: topic.category || '일반'
-      }]
-    });
-  } catch (err) {
-    console.error('POST /api/session/answersheet/add-from-topic error:', err);
-    res.status(500).json({ error: err.message || '보고서 연동에 실패했습니다.' });
-  }
-});
 
 export default router;

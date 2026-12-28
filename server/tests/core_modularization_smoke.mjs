@@ -1022,11 +1022,76 @@ async function main() {
   await verifyPhase1Hardening();
   console.log('[PASS] Phase 1 Hardening (parseBatchQuestions 5 cases + createSingleFlightInit lock & retry)');
 
+  await verifyPhase2Modularization();
+  console.log('[PASS] Phase 2 Modularization (route order, :memory: SQLite DELETE/config/exam, 13 table/overview cases)');
+
   process.exit(0);
 }
 
+async function withInMemorySqlite(fn) {
+  const sqlite3Mod = await import('sqlite3');
+  const sqlite3 = sqlite3Mod.default;
+  const { dbQuery } = await import(pathToFileURL(path.join(serverDir, 'database.js')).href);
+  const memDb = new sqlite3.Database(':memory:');
+  const origRun = dbQuery.run;
+  const origGet = dbQuery.get;
+  const origAll = dbQuery.all;
+
+  dbQuery.run = (sql, params = []) =>
+    new Promise((resolve, reject) => {
+      memDb.run(sql, params, function (err) {
+        if (err) reject(err);
+        else resolve({ id: this.lastID, changes: this.changes });
+      });
+    });
+  dbQuery.get = (sql, params = []) =>
+    new Promise((resolve, reject) => {
+      memDb.get(sql, params, (err, row) => {
+        if (err) reject(err);
+        else resolve(row || null);
+      });
+    });
+  dbQuery.all = (sql, params = []) =>
+    new Promise((resolve, reject) => {
+      memDb.all(sql, params, (err, rows) => {
+        if (err) reject(err);
+        else resolve(rows);
+      });
+    });
+
+  try {
+    await dbQuery.run(`CREATE TABLE schedules (id INTEGER PRIMARY KEY, topic_id INTEGER NOT NULL, review_round INTEGER, planned_date TEXT, status TEXT)`);
+    await dbQuery.run(`CREATE TABLE app_session (key TEXT PRIMARY KEY, value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
+    return await fn(dbQuery);
+  } finally {
+    dbQuery.run = origRun;
+    dbQuery.get = origGet;
+    dbQuery.all = origAll;
+    await new Promise((resolve) => memDb.close(() => resolve()));
+  }
+}
+
+async function invokeRouterHandler(router, method, routePath, reqOverrides = {}) {
+  const layer = router.stack.find(
+    (l) => l.route && l.route.path === routePath && l.route.methods[method.toLowerCase()]
+  );
+  assert.ok(layer, `Handler not found: ${method} ${routePath}`);
+  const handler = layer.route.stack[layer.route.stack.length - 1].handle;
+  let statusCode = 200;
+  let jsonBody = null;
+  const req = { params: {}, query: {}, body: {}, ...reqOverrides };
+  const res = {
+    setHeader() {},
+    status(code) { statusCode = code; return this; },
+    json(body) { jsonBody = body; return this; },
+    send(body) { jsonBody = body; return this; }
+  };
+  await handler(req, res);
+  return { statusCode, body: jsonBody };
+}
+
 async function verifyPhase1Hardening() {
-  const { parseBatchQuestions } = await import(pathToFileURL(path.join(serverDir, 'routes', 'quizRoutes.js')).href);
+  const { parseBatchQuestions } = await import(pathToFileURL(path.join(serverDir, 'utils', 'quizJsonUtils.js')).href);
   const { createSingleFlightInit } = await import(pathToFileURL(path.join(serverDir, 'database.js')).href);
   const { sanitizeBlobToken } = await import(pathToFileURL(path.join(serverDir, 'utils', 'envUtils.js')).href);
 
@@ -1068,6 +1133,180 @@ async function verifyPhase1Hardening() {
     if (prevTok === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
     else process.env.BLOB_READ_WRITE_TOKEN = prevTok;
   }
+}
+
+async function verifyPhase2Modularization() {
+  // 1. scheduleRoutes stack order assertion (bonus MUST precede :id)
+  const scheduleRouter = (await import(pathToFileURL(path.join(serverDir, 'routes', 'scheduleRoutes.js')).href)).default;
+  const idxBonus = scheduleRouter.stack.findIndex(
+    (l) => l.route && l.route.path === '/schedules/bonus/complete' && l.route.methods.post
+  );
+  const idxParam = scheduleRouter.stack.findIndex(
+    (l) => l.route && l.route.path === '/schedules/:id/complete' && l.route.methods.post
+  );
+  assert.ok(idxBonus >= 0 && idxParam >= 0 && idxBonus < idxParam,
+    `POST /schedules/bonus/complete (${idxBonus}) must precede POST /schedules/:id/complete (${idxParam})`);
+
+  // 2. Real :memory: SQLite tests (DELETE parity, calc topic cache, configRoutes 6 pairs, examGeneratorService)
+  const { collectTopicSessionKeysToDelete, deleteKeysInChunks, deleteTopicOnlyCacheKeys } =
+    await import(pathToFileURL(path.join(serverDir, 'utils', 'sessionKeyUtils.js')).href);
+  const configRouter = (await import(pathToFileURL(path.join(serverDir, 'routes', 'configRoutes.js')).href)).default;
+  const { mapExamQuestionsToTopicIds, loadCustomFormulasAndTheories } =
+    await import(pathToFileURL(path.join(serverDir, 'services', 'examGeneratorService.js')).href);
+
+  await withInMemorySqlite(async (dbQuery) => {
+    await dbQuery.run(`INSERT INTO schedules (id, topic_id, review_round, planned_date, status) VALUES (55, 11, 1, '2026-12-01', 'pending')`);
+    await dbQuery.run(`INSERT INTO schedules (id, topic_id, review_round, planned_date, status) VALUES (550, 110, 1, '2026-12-01', 'pending')`);
+
+    const seedKeys = [
+      'review_questions_topic_11',
+      'review_questions_topic_11_q',
+      'review_questions_topic_11_sess_abc',
+      'review_questions_schedule_55',
+      'review_questions_schedule_55_q',
+      'completed_review_schedule_55',
+      'review_questions_topic_110',
+      'review_questions_topic_1105_q',
+      'review_questions_schedule_550',
+      'review_questions_schedule_550_q',
+      'completed_review_schedule_550',
+      'completed_review_schedule_mixed_schedule_2026-12-29',
+      'review_questions_topic_mixed_2026-12-29_sess_x'
+    ];
+    for (const k of seedKeys) {
+      await dbQuery.run(`INSERT INTO app_session (key, value) VALUES (?, ?)`, [k, '[]']);
+    }
+
+    // 2a. deleteTopicOnlyCacheKeys must NOT delete completed_review_schedule_55 or topic_110
+    await deleteTopicOnlyCacheKeys(dbQuery, 11);
+    const afterTopicOnly = new Set((await dbQuery.all('SELECT key FROM app_session')).map((r) => r.key));
+    assert.ok(!afterTopicOnly.has('review_questions_topic_11'));
+    assert.ok(!afterTopicOnly.has('review_questions_topic_11_q'));
+    assert.ok(!afterTopicOnly.has('review_questions_topic_11_sess_abc'));
+    assert.ok(afterTopicOnly.has('completed_review_schedule_55'), 'deleteTopicOnlyCacheKeys must preserve completed_review_schedule_55');
+    assert.ok(afterTopicOnly.has('review_questions_topic_110'), 'must preserve topic_110');
+
+    // Re-seed deleted topic keys & test full collectTopicSessionKeysToDelete
+    for (const k of ['review_questions_topic_11', 'review_questions_topic_11_q', 'review_questions_topic_11_sess_abc']) {
+      await dbQuery.run(`INSERT INTO app_session (key, value) VALUES (?, ?)`, [k, '[]']);
+    }
+    // Add an orphaned schedule key whose payload references topicId 11 (numeric!)
+    await dbQuery.run(`INSERT INTO app_session (key, value) VALUES (?, ?)`, ['review_questions_schedule_999', JSON.stringify({ topicId: 11 })]);
+
+    const toDel = await collectTopicSessionKeysToDelete(dbQuery, 11);
+    await deleteKeysInChunks(dbQuery, toDel);
+    const remaining = new Set((await dbQuery.all('SELECT key FROM app_session')).map((r) => r.key));
+    for (const mustDel of [
+      'review_questions_topic_11', 'review_questions_topic_11_q', 'review_questions_topic_11_sess_abc',
+      'review_questions_schedule_55', 'review_questions_schedule_55_q', 'completed_review_schedule_55',
+      'review_questions_schedule_999'
+    ]) {
+      assert.ok(!remaining.has(mustDel), `Expected deleted: ${mustDel}`);
+    }
+    for (const mustKeep of [
+      'review_questions_topic_110', 'review_questions_topic_1105_q',
+      'review_questions_schedule_550', 'review_questions_schedule_550_q', 'completed_review_schedule_550',
+      'completed_review_schedule_mixed_schedule_2026-12-29', 'review_questions_topic_mixed_2026-12-29_sess_x'
+    ]) {
+      assert.ok(remaining.has(mustKeep), `Expected preserved: ${mustKeep}`);
+    }
+
+    // 2b. configRoutes 6 pairs empty DB fallback + POST /session/exam 10-field roundtrip
+    assert.deepEqual((await invokeRouterHandler(configRouter, 'get', '/session/formula')).body, { data: null });
+    assert.deepEqual((await invokeRouterHandler(configRouter, 'get', '/session/tables')).body, { data: null });
+    assert.ok(Array.isArray((await invokeRouterHandler(configRouter, 'get', '/session/acronyms')).body.data.formulaAcronyms));
+    assert.ok(Array.isArray((await invokeRouterHandler(configRouter, 'get', '/session/overviews')).body.data.formulaOverviews));
+    assert.deepEqual((await invokeRouterHandler(configRouter, 'get', '/session/mixed-completed')).body, { data: { completedDates: [] } });
+    assert.deepEqual((await invokeRouterHandler(configRouter, 'get', '/session/exam')).body, { data: null });
+
+    const examPayload = {
+      examQuestions: [{ question: 'Q1' }],
+      examRevealed: { 0: true },
+      examAnswers: { 0: 'A1' },
+      examTopic: '종합평가',
+      tableAnswers: { t: 1 },
+      tableGradingResults: { g: 1 },
+      tutorAnswers: { tu: 1 },
+      tutorInputText: { ti: 'x' },
+      chatHistory: [{ role: 'user', text: 'hi' }],
+      savedExamScroll: 120
+    };
+    await invokeRouterHandler(configRouter, 'post', '/session/exam', { body: examPayload });
+    const roundtrip = (await invokeRouterHandler(configRouter, 'get', '/session/exam')).body.data;
+    assert.deepEqual(roundtrip, examPayload, 'POST /session/exam must roundtrip all 10 fields');
+
+    // 2c. examGeneratorService helpers
+    const mapped = mapExamQuestionsToTopicIds([{ question: '액상화 평가' }], [{ id: 7, title: '액상화' }]);
+    assert.equal(mapped[0].topic_id, 7);
+    const { customFormulas } = await loadCustomFormulasAndTheories('smoke');
+    assert.ok(Array.isArray(customFormulas));
+  });
+
+  // 3. Table & Overview parser parity (13 geotechnical cases)
+  const { splitMarkdownRowSafe, parseMarkdownTableServer, parseOverviewContentServer } =
+    await import(pathToFileURL(path.join(serverDir, 'utils', 'tableOverviewParser.js')).href);
+  const { parseMarkdownTable: clientParseMd } =
+    await import(pathToFileURL(path.resolve(serverDir, '..', 'client', 'src', 'utils', 'tableParsers.js')).href);
+
+  // Case 1: Liquefaction overview
+  const ov1 = parseOverviewContentServer("| 구분 | 내용 |\n|---|---|\n| 개요 | 포화 사질토 액상화 |\n| 메커니즘 | 과잉간극수압 상승 |");
+  assert.equal(ov1.definition, '포화 사질토 액상화');
+  assert.equal(ov1.mechanism, '과잉간극수압 상승');
+  assert.deepEqual(Object.keys(ov1).sort(), ['definition', 'mechanism'], 'parseOverviewContentServer must keep {definition, mechanism} schema');
+
+  // Case 2: NATM multiline overview
+  const ov2 = parseOverviewContentServer("| 구분 | 내용 |\n|:---|:---|\n| 개요 | 원지반 지보 |\n- 숏크리트+록볼트\n| 메커니즘 | 1) 아칭효과\n2) 평형 |");
+  assert.ok(ov2.definition.includes('숏크리트+록볼트'));
+  assert.ok(ov2.mechanism.includes('2) 평형'));
+
+  // Case 3: Plain-text consolidation overview fallback
+  const ov3 = parseOverviewContentServer('포화 점성토 압밀침하 서술형');
+  assert.equal(ov3.definition, '포화 점성토 압밀침하 서술형');
+
+  // Case 4: Standard Markdown table
+  const t4 = parseMarkdownTableServer("| 공법 | 원리 | 지반 |\n|---|---|---|\n| PBD | 배수 | 점성토 |");
+  assert.equal(t4.headers.length, 3);
+  assert.deepEqual(t4.rows, [['PBD', '배수', '점성토']]);
+
+  // Case 5: Slope stability LaTeX abs pipe $|M_R|$
+  const t5 = parseMarkdownTableServer("| 해석법 | 힘 | 모멘트 | 비고 |\n|---|---|---|---|\n| Bishop | $F_v=0$ | $\\sum |M_R| / \\sum |M_D|$ | 원호 |");
+  assert.equal(t5.rows[0].length, 4);
+  assert.equal(clientParseMd("| 해석법 | 힘 | 모멘트 | 비고 |\n|---|---|---|---|\n| Bishop | $F_v=0$ | $\\sum |M_R| / \\sum |M_D|$ | 원호 |").tableData.rows[0].length, 4);
+
+  // Case 6: Unpaired dollar sign
+  assert.deepEqual(splitMarkdownRowSafe('| 비용 $100 | 비고 |', 2), ['비용 $100', '비고']);
+
+  // Case 7: Multiple currency cells
+  assert.deepEqual(splitMarkdownRowSafe('| X | $100 | $200 |', 3), ['X', '$100', '$200']);
+
+  // Case 8: Unclosed math across cells
+  assert.deepEqual(splitMarkdownRowSafe('| a | $\\sigma_v 증가 | $\\tau$ |', 3), ['a', '$\\sigma_v 증가', '$\\tau$']);
+
+  // Case 9: GFM 2-dash separator :--:
+  const t9 = parseMarkdownTableServer('| 구분 | Qp | Qs |\n| :--: | :--: | :--: |\n| 타입 | N비례 | αcu |');
+  assert.equal(t9.headers.length, 3);
+
+  // Case 10: Inline |<br>| overview comparison table
+  const t10Input = '| 구분 | 석회 | 시멘트 |<br>| --- | --- | --- |<br>| 반응 | 포졸란 | 수화 |';
+  assert.equal(parseMarkdownTableServer(t10Input).rows.length, 1);
+  assert.equal(clientParseMd(t10Input).tableData.rows.length, 1);
+
+  // Case 11: Intra-cell <br> preserved as \n
+  const t11Input = '| 시험 | 비고 |\n|---|---|\n| 일축인장시험<br>(True Tension) | 암반 |';
+  assert.equal(parseMarkdownTableServer(t11Input).rows[0][0], '일축인장시험\n(True Tension)');
+  assert.equal(clientParseMd(t11Input).tableData.rows[0][0], '일축인장시험\n(True Tension)');
+
+  // Case 12: Surrounding text with <br> before and after table
+  const t12Input = '지문<br>| 구분 | 값 |<br>|---|---|<br>| A | 1 |<br>후속설명';
+  const t12 = parseMarkdownTableServer(t12Input);
+  assert.deepEqual(t12.headers, ['구분', '값']);
+  assert.deepEqual(t12.rows, [['A', '1']]);
+
+  // Case 13: Standalone <br> cell
+  const t13Input = '| a | b | c |\n|---|---|---|\n| x | <br> | 3 |';
+  const t13 = parseMarkdownTableServer(t13Input);
+  assert.equal(t13.rows.length, 1);
+  assert.equal(t13.rows[0].length, 3);
 }
 
 main().catch((err) => {
