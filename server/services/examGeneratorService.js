@@ -1,10 +1,6 @@
 import { dbQuery } from '../database.js';
-import { getTopicText } from './aiService.js';
-import { healQuizQuestionObject } from '../utils/latexUtils.js';
-import { fetchStandardGrounding } from './groundingService.js';
 import { getKcscVerificationContext } from './kcscService.js';
 import { getWikipediaKnowledge } from './wikipediaService.js';
-import { verifyAndHealSingleQuestionGrounding } from './quoteVerifierService.js';
 import * as fileUtils from '../utils/fileUtils.js';
 
 export const LOCAL_FORMULA_DICTIONARY = [];
@@ -12,14 +8,29 @@ export const LOCAL_FORMULA_DICTIONARY = [];
 /**
  * Load extracted text for each topic in a batch (parallel, smart-truncated).
  */
-export async function loadTopicsWithExtractedText(topics, pdfParse, ocrPlugin, maxChars = 10000) {
+export async function loadTopicsWithExtractedText(topics, pdfParse, maxChars = 10000) {
   const topicTextMap = {};
   const topicTexts = await Promise.all((topics || []).map(async (topic) => {
     let fileText = '';
-    try {
-      fileText = await getTopicText(topic, fileUtils, ocrPlugin, pdfParse);
-    } catch (e) {
-      console.warn(`[examGeneratorService] Failed extracting text for topic ${topic.id}:`, e?.message || e);
+    if (topic.extracted_text) {
+      fileText = topic.extracted_text;
+    } else if (topic.pdf_data) {
+      const isHtml = topic.pdf_name && (
+        topic.pdf_name.toLowerCase().endsWith('.html') ||
+        topic.pdf_name.toLowerCase().endsWith('.htm') ||
+        fileUtils.isBufferHtml(topic.pdf_data)
+      );
+      try {
+        if (isHtml) {
+          fileText = fileUtils.htmlToPlainText(fileUtils.decodeHtmlBuffer(topic.pdf_data));
+        } else {
+          const parsed = await pdfParse(topic.pdf_data);
+          fileText = parsed.text || '';
+        }
+      } catch (e) {
+        console.warn(`Topic ${topic.id} parse error:`, e.message);
+      }
+      fileText = fileUtils.mergeVerticalText(fileText);
     }
     fileText = fileUtils.smartTruncate(fileText, maxChars);
     topicTextMap[topic.id] = fileText;
@@ -31,7 +42,7 @@ export async function loadTopicsWithExtractedText(topics, pdfParse, ocrPlugin, m
 /**
  * Load custom formulas and theories from app_session for comprehensive exam prompts.
  */
-export async function loadCustomFormulasAndTheories(logLabel = 'exam') {
+export async function loadCustomFormulasAndTheories(logLabel = 'comprehensive exam') {
   let customFormulas = [];
   try {
     const formulaRows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['formula_questions']);
@@ -70,18 +81,22 @@ export async function loadCustomFormulasAndTheories(logLabel = 'exam') {
 }
 
 /**
- * Fetch KCSC & Wikipedia grounding strings for an exam topic list.
+ * Fetch Wikipedia & KCSC grounding strings for a single exam batch query.
  */
-export async function fetchExamBatchGrounding(topicTitles, combinedText = '') {
-  const kcscGrounding = await fetchStandardGrounding(
-    () => getKcscVerificationContext(topicTitles, combinedText),
-    { maxChars: 2500, label: 'KCSC' }
-  );
-  const wikiGrounding = await fetchStandardGrounding(
-    () => getWikipediaKnowledge(topicTitles, combinedText),
-    { maxChars: 2500, label: 'Wiki' }
-  );
-  return { kcscGrounding, wikiGrounding };
+export async function fetchExamBatchGrounding(batchQuery, logLabel = 'batch') {
+  let wikiGrounding = '';
+  let kcscGrounding = '';
+  try {
+    const [wRes, kRes] = await Promise.allSettled([
+      getWikipediaKnowledge(batchQuery, 3500),
+      getKcscVerificationContext(batchQuery)
+    ]);
+    if (wRes.status === 'fulfilled') wikiGrounding = wRes.value || '';
+    if (kRes.status === 'fulfilled') kcscGrounding = kRes.value || '';
+  } catch (gErr) {
+    console.warn(`[${logLabel}] Grounding lookup warning:`, gErr.message);
+  }
+  return { wikiGrounding, kcscGrounding };
 }
 
 /**
@@ -96,19 +111,5 @@ export function mapExamQuestionsToTopicIds(questions, topics) {
       ...q,
       topic_id: q.topic_id || (matched ? matched.id : fallbackId)
     };
-  });
-}
-
-/**
- * Heal and verify grounding for a single exam question.
- */
-export async function validateExamQuestion(question, topicTitle = '', topicKeywords = '', fileText = '', kcscGrounding = '', wikiGrounding = '') {
-  if (!question || typeof question !== 'object') return question;
-  return verifyAndHealSingleQuestionGrounding(healQuizQuestionObject(question), {
-    topicTitle,
-    topicKeywords,
-    fileText,
-    kcscGrounding,
-    wikiGrounding
   });
 }

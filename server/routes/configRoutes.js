@@ -71,6 +71,7 @@ router.post('/preferred-model', async (req, res) => {
       const updatedFallback = updateAllowGradingFallback(allowGradingFallback);
       await saveSessionValue('grading_allow_fallback', String(updatedFallback));
       configMemoryCache.set('grading_allow_fallback', updatedFallback);
+      configCacheUpdatedAt = Date.now();
       console.log(`[Setting Saved] Allow Grading Fallback updated to: ${updatedFallback}`);
       handled = true;
     }
@@ -80,6 +81,7 @@ router.post('/preferred-model', async (req, res) => {
       await saveSessionValue('preferred_model', updated.tutor || globalPreferredModel);
       configMemoryCache.set('preferred_model', updated.tutor || globalPreferredModel);
       configMemoryCache.set('stage_preferred_models', { ...updated });
+      configCacheUpdatedAt = Date.now();
       console.log('[Setting Saved] Stage Models updated to:', JSON.stringify(updated));
       return res.json({
         success: true,
@@ -97,6 +99,7 @@ router.post('/preferred-model', async (req, res) => {
         await saveSessionValue('preferred_model', migratedSingleModel);
         configMemoryCache.set('preferred_model', migratedSingleModel);
       }
+      configCacheUpdatedAt = Date.now();
       console.log(`[Setting Saved] Stage [${stage}] Model updated to: ${migratedSingleModel}`);
       return res.json({
         success: true,
@@ -110,6 +113,7 @@ router.post('/preferred-model', async (req, res) => {
       await saveSessionValue('preferred_model', migratedSingleModel);
       configMemoryCache.set('preferred_model', migratedSingleModel);
       configMemoryCache.set('stage_preferred_models', { ...globalStageModels });
+      configCacheUpdatedAt = Date.now();
       console.log(`[Setting Saved] Preferred Model updated to: ${migratedSingleModel}`);
       return res.json({
         success: true,

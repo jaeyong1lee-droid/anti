@@ -3,13 +3,14 @@ import pdfParse from 'pdf-parse';
 import { dbQuery } from '../database.js';
 import { callLLMWithFailover, startBackendProgressTimer, updateProgress, globalPreferredModel, resolveStageModel } from '../services/aiService.js';
 import { healLatexFormulas, healQuizQuestionObject, parseLlmJson, LATEX_PROMPT_INSTRUCTIONS, LATEX_CHAT_PROMPT_INSTRUCTIONS } from '../utils/latexUtils.js';
-import * as fileUtils from '../utils/fileUtils.js';
 import { GENERATION_STANDARDS } from '../plugins/generationStandards.js';
 import { ENGINEERING_STANDARDS } from '../plugins/engineeringStandards.js';
-import { getWikipediaKnowledge } from '../services/wikipediaService.js';
-import { getKcscVerificationContext } from '../services/kcscService.js';
 import { fetchStandardGrounding } from '../services/groundingService.js';
-import { LOCAL_FORMULA_DICTIONARY } from '../services/examGeneratorService.js';
+import {
+  loadTopicsWithExtractedText,
+  loadCustomFormulasAndTheories,
+  fetchExamBatchGrounding
+} from '../services/examGeneratorService.js';
 import { sleep, cleanQuizQuestion, sanitizeJsonControlChars, extractJsonArray, validateAndHealQuestion } from '../utils/quizJsonUtils.js';
 
 const router = express.Router();
@@ -55,36 +56,7 @@ if (progressId) {
       return res.status(400).json({ error: '등록된 토픽이 없습니다. 먼저 학습 자료를 등록해주세요.' });
     }
 
-    const topicTextMap = {};
-    // Extract text from each topic in parallel to avoid timeouts
-    const topicTexts = await Promise.all(topics.map(async (topic) => {
-      let fileText = '';
-      if (topic.extracted_text) {
-        fileText = topic.extracted_text;
-      } else if (topic.pdf_data) {
-        const isHtml = topic.pdf_name && (
-          topic.pdf_name.toLowerCase().endsWith('.html') ||
-          topic.pdf_name.toLowerCase().endsWith('.htm') ||
-          fileUtils.isBufferHtml(topic.pdf_data)
-        );
-        try {
-          if (isHtml) {
-            fileText = fileUtils.htmlToPlainText(fileUtils.decodeHtmlBuffer(topic.pdf_data));
-          } else {
-            const parsed = await pdfParse(topic.pdf_data);
-            fileText = parsed.text || '';
-          }
-        } catch (e) {
-          console.warn(`Topic ${topic.id} parse error:`, e.message);
-        }
-        fileText = fileUtils.mergeVerticalText(fileText);
-      }
-      fileText = fileUtils.smartTruncate(fileText, 10000);
-      topicTextMap[topic.id] = fileText;
-      return `<Topic id="${topic.id}" title="${topic.title}" keywords="${topic.keywords || '없음'}">\n${fileText || '소스 없음'}\n</Topic>`;
-    }));
-
-    const combinedText = topicTexts.join('\n\n---\n\n');
+    const { topicTextMap, combinedText } = await loadTopicsWithExtractedText(topics, pdfParse, 10000);
     const topicTitles = topics.map(t => t.title).join(', ');
 
     // Fetch all user feedbacks (upvoted / downvoted) to adjust frequency in exam prompt
@@ -189,21 +161,10 @@ ${adjustments.map((a, idx) => `
 
     const batchPromises = Array.from({ length: TOTAL_BATCHES }).map(async (_, idx) => {
       const randomSeed = Math.floor(Math.random() * 10000);
-      let wikiGrounding = '';
-      let kcscGrounding = '';
-      try {
-        const bTopic1 = topics[(idx * 2) % topics.length];
-        const bTopic2 = topics[(idx * 2 + 1) % topics.length];
-        const batchQuery = [bTopic1, bTopic2].filter(Boolean).map(t => t.title).join(' ');
-        const [wRes, kRes] = await Promise.allSettled([
-          getWikipediaKnowledge(batchQuery, 3500),
-          getKcscVerificationContext(batchQuery)
-        ]);
-        if (wRes.status === 'fulfilled') wikiGrounding = wRes.value || '';
-        if (kRes.status === 'fulfilled') kcscGrounding = kRes.value || '';
-      } catch (gErr) {
-        console.warn(`[종합평가 배치 ${idx + 1}] Grounding lookup warning:`, gErr.message);
-      }
+      const bTopic1 = topics[(idx * 2) % topics.length];
+      const bTopic2 = topics[(idx * 2 + 1) % topics.length];
+      const batchQuery = [bTopic1, bTopic2].filter(Boolean).map(t => t.title).join(' ');
+      const { wikiGrounding, kcscGrounding } = await fetchExamBatchGrounding(batchQuery, `종합평가 배치 ${idx + 1}`);
 
       const batchPrompt = `
 당신은 국가기술자격 기술사 시험 출제위원입니다.
@@ -424,42 +385,8 @@ ${ENGINEERING_STANDARDS}
       };
     });
 
-    // Retrieve custom formula questions from database
-    let customFormulas = [];
-    try {
-      const formulaRows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['formula_questions']);
-      if (formulaRows.length > 0 && formulaRows[0].value) {
-        const parsed = JSON.parse(formulaRows[0].value);
-        if (Array.isArray(parsed.formulaQuestions)) {
-          customFormulas = parsed.formulaQuestions.filter(q => q && !q.isNewEmptyCard && (q.title || q.formula));
-        }
-      }
-    } catch (dbErr) {
-      console.warn('Error reading formula sessions for comprehensive exam:', dbErr);
-    }
-
-    // If database is empty, load defaults so that the user always has them
-    if (customFormulas.length === 0) {
-      customFormulas = LOCAL_FORMULA_DICTIONARY.map(d => ({
-        title: d.title,
-        formula: d.formula || d.structure || '',
-        concept: d.concept || ''
-      }));
-    }
-
-    // Retrieve custom theory questions from database
-    let customTheories = [];
-    try {
-      const theoryRows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['theory_questions']);
-      if (theoryRows.length > 0 && theoryRows[0].value) {
-        const parsed = JSON.parse(theoryRows[0].value);
-        if (Array.isArray(parsed.theoryQuestions)) {
-          customTheories = parsed.theoryQuestions.filter(q => q && !q.isNewEmptyCard && (q.title || q.formula));
-        }
-      }
-    } catch (dbErr) {
-      console.warn('Error reading theory sessions for comprehensive exam:', dbErr);
-    }
+    // Retrieve custom formula and theory questions from database
+    const { customFormulas, customTheories } = await loadCustomFormulasAndTheories('comprehensive exam');
 
     // Do not inject hardcoded fallback theories when DB theory_questions is empty
 
@@ -555,74 +482,11 @@ router.post('/exam/additional', async (req, res) => {
       return res.status(400).json({ error: '등록된 토픽이 없습니다. 먼저 학습 자료를 등록해주세요.' });
     }
 
-    const topicTextMap = {};
-    // Extract text from each topic in parallel to avoid timeouts
-    const topicTexts = await Promise.all(topics.map(async (topic) => {
-      let fileText = '';
-      if (topic.extracted_text) {
-        fileText = topic.extracted_text;
-      } else if (topic.pdf_data) {
-        const isHtml = topic.pdf_name && (
-          topic.pdf_name.toLowerCase().endsWith('.html') ||
-          topic.pdf_name.toLowerCase().endsWith('.htm') ||
-          fileUtils.isBufferHtml(topic.pdf_data)
-        );
-        try {
-          if (isHtml) {
-            fileText = fileUtils.htmlToPlainText(fileUtils.decodeHtmlBuffer(topic.pdf_data));
-          } else {
-            const parsed = await pdfParse(topic.pdf_data);
-            fileText = parsed.text || '';
-          }
-        } catch (e) {
-          console.warn(`Topic ${topic.id} parse error:`, e.message);
-        }
-        fileText = fileUtils.mergeVerticalText(fileText);
-      }
-      fileText = fileUtils.smartTruncate(fileText, 10000);
-      topicTextMap[topic.id] = fileText;
-      return `<Topic id="${topic.id}" title="${topic.title}" keywords="${topic.keywords || '없음'}">\n${fileText || '소스 없음'}\n</Topic>`;
-    }));
-
-    const combinedText = topicTexts.join('\n\n---\n\n');
+    const { topicTextMap, combinedText } = await loadTopicsWithExtractedText(topics, pdfParse, 10000);
     const topicTitles = topics.map(t => t.title).join(', ');
 
-    // Retrieve custom formula questions from database
-    let customFormulas = [];
-    try {
-      const formulaRows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['formula_questions']);
-      if (formulaRows.length > 0 && formulaRows[0].value) {
-        const parsed = JSON.parse(formulaRows[0].value);
-        if (Array.isArray(parsed.formulaQuestions)) {
-          customFormulas = parsed.formulaQuestions.filter(q => q && !q.isNewEmptyCard && (q.title || q.formula));
-        }
-      }
-    } catch (dbErr) {
-      console.warn('Error reading formula sessions for comprehensive exam refresh:', dbErr);
-    }
-
-    // Load defaults if empty, exactly like /api/exam/all
-    if (customFormulas.length === 0) {
-      customFormulas = LOCAL_FORMULA_DICTIONARY.map(d => ({
-        title: d.title,
-        formula: d.formula || d.structure || '',
-        concept: d.concept || ''
-      }));
-    }
-
-    // Retrieve custom theory questions from database
-    let customTheories = [];
-    try {
-      const theoryRows = await dbQuery.all('SELECT value FROM app_session WHERE key = ?', ['theory_questions']);
-      if (theoryRows.length > 0 && theoryRows[0].value) {
-        const parsed = JSON.parse(theoryRows[0].value);
-        if (Array.isArray(parsed.theoryQuestions)) {
-          customTheories = parsed.theoryQuestions.filter(q => q && !q.isNewEmptyCard && (q.title || q.formula));
-        }
-      }
-    } catch (dbErr) {
-      console.warn('Error reading theory sessions for comprehensive exam refresh:', dbErr);
-    }
+    // Retrieve custom formula and theory questions from database
+    const { customFormulas, customTheories } = await loadCustomFormulasAndTheories('comprehensive exam refresh');
 
     // Do not inject hardcoded fallback theories when DB theory_questions is empty
 
@@ -683,21 +547,10 @@ router.post('/exam/additional', async (req, res) => {
       const countToGenerate = i === 2 ? 5 : 4;
       const mcCount = i === 2 ? 4 : 3;
 
-      let wikiGrounding = '';
-      let kcscGrounding = '';
-      try {
-        const bTopic1 = topics[(i * 2) % topics.length];
-        const bTopic2 = topics[(i * 2 + 1) % topics.length];
-        const batchQuery = [bTopic1, bTopic2].filter(Boolean).map(t => t.title).join(' ');
-        const [wRes, kRes] = await Promise.allSettled([
-          getWikipediaKnowledge(batchQuery, 3500),
-          getKcscVerificationContext(batchQuery)
-        ]);
-        if (wRes.status === 'fulfilled') wikiGrounding = wRes.value || '';
-        if (kRes.status === 'fulfilled') kcscGrounding = kRes.value || '';
-      } catch (gErr) {
-        console.warn(`[종합평가 추가 배치 ${i + 1}] Grounding lookup warning:`, gErr.message);
-      }
+      const bTopic1 = topics[(i * 2) % topics.length];
+      const bTopic2 = topics[(i * 2 + 1) % topics.length];
+      const batchQuery = [bTopic1, bTopic2].filter(Boolean).map(t => t.title).join(' ');
+      const { wikiGrounding, kcscGrounding } = await fetchExamBatchGrounding(batchQuery, `종합평가 추가 배치 ${i + 1}`);
       
       const batchPrompt = `
 당신은 국가기술자격 기술사 시험 출제위원입니다.
