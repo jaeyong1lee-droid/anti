@@ -790,6 +790,21 @@ async function verifySlideMathSanitizerAndExamDataset() {
       name: 'bare mathrm LHS equation',
       input: '\\mathrm{OCR} = \\frac{a}{b}',
       check: (out) => out === '$\\mathrm{OCR} = \\frac{a}{b}$'
+    },
+    {
+      name: 'two unclosed $ separated by comma',
+      input: '$q_u는 극한,$\\gamma_t는 단위중량',
+      check: (out) => out === '$q_u$는 극한,$\\gamma_t$는 단위중량'
+    },
+    {
+      name: 'two unclosed $ inside markdown bold',
+      input: '**$q_u**는 극한 **$q_a**는 허용',
+      check: (out) => out === '**$q_u$**는 극한 **$q_a$**는 허용'
+    },
+    {
+      name: 'two unclosed $ inside parens',
+      input: '($q_u는 극한지지력)/($F_s는 안전율)',
+      check: (out) => out === '($q_u$는 극한지지력)/($F_s$는 안전율)'
     }
   ];
 
@@ -973,7 +988,7 @@ async function main() {
   console.log('[PASS] Tutor Budget/Failover (Key #2 503 rescue, Claude fallback, allowFallback:false) & Chart Gating');
 
   await verifySlideMathSanitizerAndExamDataset();
-  console.log('[PASS] Slide Math Sanitizer (24 transform + 17 invariant + 2 currency + KaTeX + normalizeSlideDeck) & exam_127_7');
+  console.log('[PASS] Slide Math Sanitizer (27 transform + 17 invariant + 2 currency + KaTeX + normalizeSlideDeck) & exam_127_7');
 
   const moduleCount = await verifyAllServerModulesLoad();
   console.log(`[PASS] Server Module ESM Load Check: ${moduleCount} modules loaded cleanly (DB isolated)`);

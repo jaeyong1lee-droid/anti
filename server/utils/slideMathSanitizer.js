@@ -362,6 +362,7 @@ export function sanitizeSlideMathText(text) {
         innerHasKorean &&
         remainingDollarsOnLine % 2 === 0 &&
         !/^\s|\s$/.test(inner) &&
+        !/^[A-Za-z0-9\\]/.test(charAfterClose || '') &&
         (inner.match(/\(/g) || []).length === (inner.match(/\)/g) || []).length &&
         /[\\_=^]/.test(inner);
       if (inner.trim().length > 0 && !innerHasPlaceholder && (!innerHasKorean || isBalancedLineKoreanMath)) {

@@ -40,10 +40,10 @@ function getArgValue(flag) {
   }
   const idx = process.argv.indexOf(flag);
   if (idx !== -1) {
-    if (idx + 1 >= process.argv.length || process.argv[idx + 1].startsWith('--')) {
+    if (idx + 1 >= process.argv.length || !process.argv[idx + 1].trim() || process.argv[idx + 1].startsWith('--')) {
       throw new Error(`Missing path value for ${flag}`);
     }
-    return process.argv[idx + 1];
+    return process.argv[idx + 1].trim();
   }
   return null;
 }
