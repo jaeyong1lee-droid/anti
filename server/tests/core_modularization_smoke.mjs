@@ -650,6 +650,7 @@ async function verifySlideMathSanitizerAndExamDataset() {
   const { defaultPastExamQuestions } = await import(pathToFileURL(path.join(serverDir, 'data', 'pastExamQuestions.js')).href);
   const { canonicalizeExamQuestion } = await import(pathToFileURL(path.join(serverDir, 'services', 'pastExamService.js')).href);
   const { sanitizeSlideMathText } = await import(pathToFileURL(path.join(serverDir, 'utils', 'slideMathSanitizer.js')).href);
+  const { LATEX_PROMPT_INSTRUCTIONS } = await import(pathToFileURL(path.join(serverDir, 'utils', 'latexUtils.js')).href);
   const { normalizeSlideDeck } = await import(pathToFileURL(path.join(serverDir, 'routes', 'topicRoutes.js')).href);
 
   // 1. Exam dataset typo regression & canonicalizeExamQuestion
@@ -668,6 +669,31 @@ async function verifySlideMathSanitizerAndExamDataset() {
   });
   assert.equal(healedExam.question, 'Mohr 원상의 평면기점 (Origin of plane)');
   assert.equal(healedExam.lockscreen_id, 'LOCK261228_1');
+
+  // 1b. exam_128_5 symbol regression ($\bar{u}$ -> $r_u$) & LATEX_PROMPT_INSTRUCTIONS item 10 scope
+  const exam1285 = defaultPastExamQuestions.find((q) => q.id === 'exam_128_5');
+  assert.ok(exam1285, 'exam_128_5 must exist in defaultPastExamQuestions');
+  assert.ok(exam1285.question.includes('($r_u$)'), 'exam_128_5.question must use ($r_u$)');
+  assert.ok(exam1285.fullTitle.includes('($r_u$)'), 'exam_128_5.fullTitle must use ($r_u$)');
+  assert.ok(!exam1285.question.includes('\\bar{u}'), 'exam_128_5.question must not contain \\bar{u}');
+  assert.ok(!exam1285.fullTitle.includes('\\bar{u}'), 'exam_128_5.fullTitle must not contain \\bar{u}');
+
+  const healed1285 = canonicalizeExamQuestion({
+    id: 'exam_128_5',
+    question: '흙댐에서의 간극수압비 ($B$) 와 사면안정해석에서의 간극수압비 ($\\bar{u}$)',
+    fullTitle: '[제128회 제1교시 5번] 흙댐에서의 간극수압비 ($B$) 와 사면안정해석에서의 간극수압비 ($\\bar{u}$)'
+  });
+  assert.ok(healed1285.question.includes('($r_u$)'), 'canonicalizeExamQuestion must heal exam_128_5.question to ($r_u$)');
+  assert.ok(healed1285.fullTitle.includes('($r_u$)'), 'canonicalizeExamQuestion must heal exam_128_5.fullTitle to ($r_u$)');
+
+  assert.ok(
+    LATEX_PROMPT_INSTRUCTIONS.includes('오직 $...$ 또는 $$...$$ 수식 블록 내부에서만'),
+    'LATEX_PROMPT_INSTRUCTIONS item 10 must scope \\text{} to math mode only'
+  );
+  assert.ok(
+    !LATEX_PROMPT_INSTRUCTIONS.includes('(\\text{ MPa}'),
+    'LATEX_PROMPT_INSTRUCTIONS item 10 must wrap unit examples in $...$'
+  );
 
   // 2. Live 6 Neon slide defects + multi-domain edge cases
   const transformVectors = [
@@ -988,7 +1014,7 @@ async function main() {
   console.log('[PASS] Tutor Budget/Failover (Key #2 503 rescue, Claude fallback, allowFallback:false) & Chart Gating');
 
   await verifySlideMathSanitizerAndExamDataset();
-  console.log('[PASS] Slide Math Sanitizer (27 transform + 17 invariant + 2 currency + KaTeX + normalizeSlideDeck) & exam_127_7');
+  console.log('[PASS] Slide Math Sanitizer (27 transform + 17 invariant + 2 currency + KaTeX + normalizeSlideDeck) & exam_127_7 & exam_128_5 & latexUtils #10');
 
   const moduleCount = await verifyAllServerModulesLoad();
   console.log(`[PASS] Server Module ESM Load Check: ${moduleCount} modules loaded cleanly (DB isolated)`);

@@ -2618,8 +2618,8 @@ export const defaultPastExamQuestions = [
     "sessionName": "제128회",
     "period": "제1교시",
     "number": 5,
-    "question": "흙댐에서의 간극수압비 ($B$) 와 사면안정해석에서의 간극수압비 ($\\bar{u}$)",
-    "fullTitle": "[제128회 제1교시 5번] 흙댐에서의 간극수압비 ($B$) 와 사면안정해석에서의 간극수압비 ($\\bar{u}$)",
+    "question": "흙댐에서의 간극수압비 ($B$) 와 사면안정해석에서의 간극수압비 ($r_u$)",
+    "fullTitle": "[제128회 제1교시 5번] 흙댐에서의 간극수압비 ($B$) 와 사면안정해석에서의 간극수압비 ($r_u$)",
     "file": "제128회 토질및기초기술사 문제지.pdf"
   },
   {
