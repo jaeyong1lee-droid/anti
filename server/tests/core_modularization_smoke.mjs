@@ -631,6 +631,274 @@ async function verifyTutorFailoverAndPromptOptimization() {
   }
 }
 
+function extractMathSegments(text) {
+  const segments = [];
+  let s = String(text || '');
+  s = s.replace(/\$\$([\s\S]*?)\$\$/g, (_, m) => {
+    segments.push({ display: true, math: m.trim() });
+    return ' ';
+  });
+  s = s.replace(/\$([^\$\n]+?)\$/g, (_, m) => {
+    segments.push({ display: false, math: m.trim() });
+    return ' ';
+  });
+  return { segments, outside: s };
+}
+
+async function verifySlideMathSanitizerAndExamDataset() {
+  const katex = (await import(pathToFileURL(path.join(serverDir, 'node_modules', 'katex', 'dist', 'katex.mjs')).href)).default;
+  const { defaultPastExamQuestions } = await import(pathToFileURL(path.join(serverDir, 'data', 'pastExamQuestions.js')).href);
+  const { canonicalizeExamQuestion } = await import(pathToFileURL(path.join(serverDir, 'services', 'pastExamService.js')).href);
+  const { sanitizeSlideMathText } = await import(pathToFileURL(path.join(serverDir, 'utils', 'slideMathSanitizer.js')).href);
+  const { normalizeSlideDeck } = await import(pathToFileURL(path.join(serverDir, 'routes', 'topicRoutes.js')).href);
+
+  // 1. Exam dataset typo regression & canonicalizeExamQuestion
+  const exam1277 = defaultPastExamQuestions.find((q) => q.id === 'exam_127_7');
+  assert.ok(exam1277, 'exam_127_7 must exist in defaultPastExamQuestions');
+  assert.ok(exam1277.question.includes('평면기점'), 'exam_127_7.question must use 평면기점');
+  assert.ok(exam1277.fullTitle.includes('평면기점'), 'exam_127_7.fullTitle must use 평면기점');
+  const typoCount = defaultPastExamQuestions.filter((q) => JSON.stringify(q).includes('펴면기점')).length;
+  assert.equal(typoCount, 0, 'defaultPastExamQuestions must contain 0 occurrences of 펴면기점');
+
+  const healedExam = canonicalizeExamQuestion({
+    id: 'exam_127_7',
+    lockscreen_id: 'LOCK261228_1',
+    question: 'Mohr 원상의 펴면기점 (Origin of plane)',
+    fullTitle: '[제127회 제1교시 7번] Mohr 원상의 펴면기점 (Origin of plane)'
+  });
+  assert.equal(healedExam.question, 'Mohr 원상의 평면기점 (Origin of plane)');
+  assert.equal(healedExam.lockscreen_id, 'LOCK261228_1');
+
+  // 2. Live 6 Neon slide defects + multi-domain edge cases
+  const transformVectors = [
+    {
+      name: 'live-1: bare paren coords x',
+      input: '(\\sigma_x, \\tau_{xy}) 점에서 x축 방향과 나란한 평행선을 그어 원과 만나는 점을 탐색',
+      check: (out) => out.includes('$(\\sigma_x, \\tau_{xy})$')
+    },
+    {
+      name: 'live-2: bare paren coords y',
+      input: '(\\sigma_y, -\\tau_{xy}) 점에서 y축 방향과 나란한 평행선을 그어 동일한 평면기점 도출',
+      check: (out) => out.includes('$(\\sigma_y, -\\tau_{xy})$')
+    },
+    {
+      name: 'live-3: bare text mm/day',
+      input: '동상 속도 $v = \\frac{\\Delta H}{t}$ 는 단위 시간당 동상량으로, 단위는 \\text{ mm/day} 로 표기하여 시험 기간에 따른 거동 속도를 비교합니다.',
+      check: (out) => !out.includes('\\text{ mm/day}') && out.includes('mm/day')
+    },
+    {
+      name: 'live-4: bare text kPa in parens',
+      input: '팽윤 변형률 $\\varepsilon_{s} = \\frac{\\Delta H}{H_{0}} \\times 100$ 과 팽윤압 $p_{s}$ (\\text{ kPa})를 측정합니다.',
+      check: (out) => !out.includes('\\text{ kPa}') && out.includes('(kPa)')
+    },
+    {
+      name: 'live-5: bare text kPa in table cell',
+      input: '활동도 $A$, 팽윤압 $p_{s}$ (\\text{ kPa})',
+      check: (out) => !out.includes('\\text{ kPa}') && out.includes('(kPa)')
+    },
+    {
+      name: 'live-6: unclosed $ formula',
+      input: '$R_t = \\frac{q_{ut} - q_{ur}}{q_u - q_{ur}} \\times 100\\%',
+      check: (out) => out === '$R_t = \\frac{q_{ut} - q_{ur}}{q_u - q_{ur}} \\times 100\\%$'
+    },
+    {
+      name: 'unclosed $ before valid $q_u$',
+      input: '$R_t = \\frac{a}{b} 로 정의하며 $q_u$ 는 강도이다',
+      check: (out) => out.includes('$R_t = \\frac{a}{b}$') && out.includes('$q_u$')
+    },
+    {
+      name: 'unclosed $ K_0 before valid fraction',
+      input: '응력비 $K_0 는 $\\sigma_h / \\sigma_v$ 로 정의',
+      check: (out) => out.includes('$K_0$') && out.includes('$\\sigma_h / \\sigma_v$')
+    },
+    {
+      name: 'paren followed by exponent and division',
+      input: '(\\sigma_x - \\sigma_y)^2 + (\\sigma_1 - \\sigma_3)/2',
+      check: (out) => out === '$(\\sigma_x - \\sigma_y)^2 + (\\sigma_1 - \\sigma_3)/2$'
+    },
+    {
+      name: 'subscript LHS K_0',
+      input: "K_0 = 1 - \\sin\\phi'",
+      check: (out) => out === "$K_0 = 1 - \\sin\\phi'$"
+    },
+    {
+      name: 'prime LHS tau_f',
+      input: "\\tau_f = c' + \\sigma' \\tan\\phi'",
+      check: (out) => out === "$\\tau_f = c' + \\sigma' \\tan\\phi'$"
+    },
+    {
+      name: 'combined unit exponent',
+      input: '하중 \\text{ kN/m}^2 및 \\text{ cm}^2/\\text{s}',
+      check: (out) => out.includes('$\\text{ kN/m}^2$') && out.includes('$\\text{ cm}^2/\\text{s}$')
+    },
+    {
+      name: 'relational operator lt',
+      input: '(k_v \\lt k_h)',
+      check: (out) => out === '$(k_v \\lt k_h)$'
+    },
+    {
+      name: 'markdown bold wrapping unclosed $ with unescaped %',
+      input: '**$R_t = \\frac{a}{b} \\times 100%**',
+      check: (out) => out === '**$R_t = \\frac{a}{b} \\times 100\\%$**'
+    },
+    {
+      name: 'markdown bold around bare sigma',
+      input: "**\\sigma_v' 증가**",
+      check: (out) => out === "**$\\sigma_v'$ 증가**"
+    },
+    {
+      name: 'bullet prefix before bare sigma',
+      input: '- \\sigma_x: 수평응력',
+      check: (out) => out === '- $\\sigma_x$: 수평응력'
+    },
+    {
+      name: 'leading space orphan $',
+      input: '$ \\sigma_x = 3 로',
+      check: (out) => out === '$\\sigma_x = 3$ 로'
+    },
+    {
+      name: 'trailing orphan $',
+      input: '\\sigma_x = 3$ 로',
+      check: (out) => out === '$\\sigma_x = 3$ 로'
+    },
+    {
+      name: 'number unclosed $',
+      input: "$1 - \\sin\\phi' 로",
+      check: (out) => out === "$1 - \\sin\\phi'$ 로"
+    },
+    {
+      name: 'closed numeric math + bare latex',
+      input: '$30$ \\sigma_x 증가',
+      check: (out) => out === '$30$ $\\sigma_x$ 증가'
+    }
+  ];
+
+  const invariantVectors = [
+    '$0.5 \\text{ MPa}$',
+    '$30 \\sim 50 \\text{ kPa}$',
+    "$1 - \\sin\\phi'$",
+    '$0.5$ kPa, $\\phi = 30$ 적용',
+    '$25$ kN/m³, $\\phi$ 적용',
+    '| $30$ | $\\phi$ |',
+    '(Origin of plane)',
+    'https://example.com/a\\b'
+  ];
+
+  // Currency vectors checked strictly for input === output (excluded from odd-$ / KaTeX checks)
+  const currencyVectors = [
+    '$100 ~ $200',
+    '$100, $200, $300'
+  ];
+
+  for (const vec of transformVectors) {
+    const out = sanitizeSlideMathText(vec.input);
+    assert.ok(vec.check(out), `[${vec.name}] unexpected output: ${JSON.stringify(out)}`);
+    assert.equal(sanitizeSlideMathText(out), out, `[${vec.name}] not idempotent: ${JSON.stringify(out)} -> ${JSON.stringify(sanitizeSlideMathText(out))}`);
+    const { segments, outside } = extractMathSegments(out);
+    assert.ok(!/\\[a-zA-Z]+/.test(outside), `[${vec.name}] bare LaTeX remains outside math: ${JSON.stringify(outside)}`);
+    assert.equal((outside.match(/\$/g) || []).length, 0, `[${vec.name}] unclosed $ remains: ${JSON.stringify(outside)}`);
+    for (const seg of segments) {
+      katex.renderToString(seg.math, { displayMode: seg.display, throwOnError: true, strict: 'ignore' });
+    }
+  }
+
+  for (const input of invariantVectors) {
+    const out = sanitizeSlideMathText(input);
+    assert.equal(out, input, `[invariant] mutated: ${JSON.stringify(input)} -> ${JSON.stringify(out)}`);
+    assert.equal(sanitizeSlideMathText(out), out, `[invariant] not idempotent: ${JSON.stringify(input)}`);
+    const { segments, outside } = extractMathSegments(out);
+    assert.equal((outside.match(/\$/g) || []).length, 0, `[invariant] unclosed $ remains: ${JSON.stringify(outside)}`);
+    for (const seg of segments) {
+      if (!seg.math.startsWith('http')) {
+        katex.renderToString(seg.math, { displayMode: seg.display, throwOnError: true, strict: 'ignore' });
+      }
+    }
+  }
+
+  for (const input of currencyVectors) {
+    assert.equal(sanitizeSlideMathText(input), input, `[currency] mutated: ${JSON.stringify(input)}`);
+  }
+
+  // 3. normalizeSlideDeck regression, chart 4 formats, table aliases, immutability, jpg_deck, idempotence
+  const jpgDeck = {
+    type: 'jpg_deck',
+    total_slides: 0,
+    slides: [{ slide_no: 1, imgUrl: 'data:image/jpeg;base64,ABC\\sigma_x' }]
+  };
+  const normJpg = normalizeSlideDeck(jpgDeck);
+  assert.equal(normJpg.total_slides, 1);
+  assert.equal(normJpg.slides[0].imgUrl, 'data:image/jpeg;base64,ABC\\sigma_x');
+
+  const complexDeck = {
+    deck_title: '(\\sigma_x, \\tau_{xy}) 해석',
+    slides: [
+      {
+        category_tag: '직관적 설명',
+        title: '위키피디아 테스트',
+        visual_component: [
+          { label: '카드', desc: '단위 (\\text{ kPa})' }
+        ]
+      },
+      {
+        category_tag: '본론',
+        title: '차트1',
+        visual_component: {
+          svg: '<svg><text>\\sigma_x</text></svg>',
+          summary_cards: [{ title: 'T', content: "K_0 = 1 - \\sin\\phi'" }],
+          chart: {
+            title: '(\\sigma_1, \\sigma_3) 곡선',
+            lines: [{ name: '\\tau_{max}', dataKey: 'y1', stroke: '#38bdf8' }],
+            data: [{ x: '0', y1: 10 }]
+          },
+          chart_data: {
+            description: '응력 \\sigma_x 분포',
+            series: [{ name: '\\sigma_y' }],
+            datasets: [{ label: '\\tau_{xy}' }],
+            options: { plugins: { title: { text: '하중 \\text{ kN/m}^2' } } }
+          }
+        }
+      },
+      {
+        title: '표 별칭',
+        visual_component: {
+          table: {
+            columns: ['항목', '(\\sigma_x, \\tau_{xy})'],
+            data: [{ a: 'A', b: '팽윤압 (\\text{ kPa})' }]
+          }
+        }
+      },
+      {
+        title: '직접 차트',
+        visual_component: {
+          type: 'chart',
+          title: '직접 \\sigma_n',
+          data: [{ x: 1, y: 2 }]
+        }
+      }
+    ]
+  };
+  const d1 = normalizeSlideDeck(complexDeck);
+  const d2 = normalizeSlideDeck(JSON.parse(JSON.stringify(d1)));
+  assert.deepEqual(d2, d1, 'normalizeSlideDeck must be idempotent');
+  assert.equal(d1.total_slides, 4);
+  assert.equal(d1.slides[0].slide_no, 0);
+  assert.equal(d1.slides[0].visual_component.type, 'summary_cards');
+  assert.equal(d1.slides[0].visual_component.cards[0].desc, '단위 (kPa)');
+  assert.equal(d1.slides[1].visual_component.svg, '<svg><text>\\sigma_x</text></svg>');
+  assert.equal(d1.slides[1].visual_component.cards[0].content, "$K_0 = 1 - \\sin\\phi'$");
+  assert.equal(d1.slides[1].visual_component.chart.lines[0].dataKey, 'y1');
+  assert.equal(d1.slides[1].visual_component.chart.lines[0].stroke, '#38bdf8');
+  assert.equal(d1.slides[1].visual_component.chart.lines[0].name, '$\\tau_{max}$');
+  assert.deepEqual(d1.slides[1].visual_component.chart.data, [{ x: '0', y1: 10 }]);
+  assert.equal(d1.slides[1].visual_component.chart_data.datasets[0].label, '$\\tau_{xy}$');
+  assert.equal(d1.slides[1].visual_component.chart_data.series[0].name, '$\\sigma_y$');
+  assert.equal(d1.slides[1].visual_component.chart_data.options.plugins.title.text, '하중 $\\text{ kN/m}^2$');
+  assert.equal(d1.slides[2].visual_component.table.columns[1], '$(\\sigma_x, \\tau_{xy})$');
+  assert.equal(d1.slides[2].visual_component.table.data[0].b, '팽윤압 (kPa)');
+  assert.equal(d1.slides[3].visual_component.title, '직접 $\\sigma_n$');
+  assert.deepEqual(d1.slides[3].visual_component.data, [{ x: 1, y: 2 }]);
+}
+
 async function verifyAllServerModulesLoad() {
   const dirs = ['routes', 'services', 'plugins'];
   let loaded = 0;
@@ -674,6 +942,9 @@ async function main() {
 
   await verifyTutorFailoverAndPromptOptimization();
   console.log('[PASS] Tutor Budget/Failover (Key #2 503 rescue, Claude fallback, allowFallback:false) & Chart Gating');
+
+  await verifySlideMathSanitizerAndExamDataset();
+  console.log('[PASS] Slide Math Sanitizer (20 transform + 8 invariant + 2 currency + KaTeX + normalizeSlideDeck) & exam_127_7');
 
   const moduleCount = await verifyAllServerModulesLoad();
   console.log(`[PASS] Server Module ESM Load Check: ${moduleCount} modules loaded cleanly (DB isolated)`);

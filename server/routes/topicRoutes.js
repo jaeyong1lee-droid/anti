@@ -7,6 +7,7 @@ import { getTopicText, saveSessionValue, callLLMWithFailover, resolveStageModel 
 import * as fileUtils from '../utils/fileUtils.js';
 import * as ocrPlugin from '../plugins/calculationPlugin.js';
 import { parseLlmJson, LATEX_PROMPT_INSTRUCTIONS } from '../utils/latexUtils.js';
+import { sanitizeSlideDeckMath } from '../utils/slideMathSanitizer.js';
 import { ENGINEERING_STANDARDS } from '../plugins/engineeringStandards.js';
 import { getWikipediaKnowledge } from '../services/wikipediaService.js';
 import { getKcscVerificationContext } from '../services/kcscService.js';
@@ -808,8 +809,12 @@ export function sanitizeMetaSourceMentions(val) {
   return val;
 }
 
-function normalizeSlideDeck(deck) {
+export function normalizeSlideDeck(deck) {
   if (!deck || !Array.isArray(deck.slides)) return deck;
+  if (deck.type === 'jpg_deck') {
+    deck.total_slides = deck.slides.length;
+    return deck;
+  }
   const isSixSlideDeck = deck.slides.length >= 6 || deck.slides[0]?.slide_no === 0 || String(deck.slides[0]?.category_tag || '').includes('직관');
   deck.slides.forEach((slide, idx) => {
     if (!slide) return;
@@ -834,8 +839,8 @@ function normalizeSlideDeck(deck) {
     }
   });
   deck.total_slides = deck.slides.length;
-  // 🛡️ 위키피디아/Wikipedia 등 시스템 내부 메타 출처명 찌꺼기 텍스트 전면 살균
-  return sanitizeMetaSourceMentions(deck);
+  // 🛡️ 위키피디아/Wikipedia 등 시스템 내부 메타 출처명 및 bare/미닫힘 LaTeX 정제
+  return sanitizeSlideDeckMath(sanitizeMetaSourceMentions(deck));
 }
 
 async function getRecentLockscreenSlide(title) {
@@ -1042,9 +1047,18 @@ router.post('/topics/:id/slides', upload.single('slide_file'), async (req, res) 
       }
 
       if (slideDeckJson) {
+        let deckToStore = slideDeckJson;
+        try {
+          const parsedDeck = JSON.parse(slideDeckJson);
+          if (parsedDeck && typeof parsedDeck === 'object') {
+            deckToStore = JSON.stringify(normalizeSlideDeck(parsedDeck));
+          }
+        } catch (parseErr) {
+          console.warn('[POST /topics/:id/slides] slide_deck_json normalize skipped:', parseErr?.message || parseErr);
+        }
         await dbQuery.run(
           `UPDATE topics SET slide_deck_json = ? WHERE id = ?`,
-          [slideDeckJson, topic.id]
+          [deckToStore, topic.id]
         );
       }
     } else {
@@ -1190,13 +1204,14 @@ router.post('/topics/:id/slides/generate', async (req, res) => {
 ${LATEX_PROMPT_INSTRUCTIONS}
 
 [수식 표기 절대 철칙]:
-- 본문, 요약 카드(visual_component.cards), 인터랙티브 차트(visual_component.chart)에 포함되는 모든 수식, 변수 기호, 그리스 문자는 반드시 여는 달러와 닫는 달러 쌍($...$)으로 감싸서 표준 KaTeX 수식으로 표기하십시오.
-- 날것의 LaTeX 명령어(\\frac, \\sigma 등)나 닫히지 않은 달러 기호, 유니코드 특수문자를 노출하지 말고 온전한 수식 쌍($...$)으로만 작성하십시오.
+- 본문, 요약 카드(visual_component.cards), 비교표(visual_component.table), 인터랙티브 차트(visual_component.chart)에 포함되는 모든 수식, 변수 기호, 그리스 문자, 좌표형 수식(예: "($\\sigma_x, \\tau_{xy}$)")은 반드시 여는 달러와 닫는 달러 쌍($...$)으로 감싸서 표준 KaTeX 수식으로 표기하십시오.
+- 위 지침 10항의 \\text{...} 단위 표기는 오직 $...$ 수식 내부에서만 사용하십시오. 수식 밖 일반 문장이나 괄호 안 단위는 kPa, mm/day처럼 평문으로 쓰고, 지수/분수가 포함된 단위는 $\\text{kN/m}^2$처럼 전체를 $...$로 감싸십시오.
+- 날것의 LaTeX 명령어(\\frac, \\sigma 등)나 닫히지 않은 달러 기호, 유니코드 특수문자를 노출하지 말고 온전한 수식 쌍($...$)으로만 작성하며, visual_component.cards 항목의 본문 키는 content로 통일하십시오.
 
 반드시 아래 JSON 형식으로만 순수 JSON 객체({ ... })를 응답하십시오.
 
 {
-  "deck_title": "${topic.title}",
+  "deck_title": ${JSON.stringify(topic.title)},
   "topic_category": "${topic.category || '토목공학'}",
   "total_slides": 6,
   "slides": [

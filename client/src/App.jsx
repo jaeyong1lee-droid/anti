@@ -3861,6 +3861,40 @@ export default function App() {
     } catch (e) {}
   }, [lockscreenHistoryIndex]);
 
+  const isSameLockscreenQuestionRef = (a, b) => {
+    if (!a || !b) return true;
+    if (a.id && b.id) return a.id === b.id;
+    return !a.question || !b.question || a.question.trim() === b.question.trim();
+  };
+
+  const syncLockscreenQuestionText = (qWithId, todayYymmdd) => {
+    const currentQ = lockscreenQuestionRef.current;
+    if (!currentQ?.id || !qWithId?.id || currentQ.id !== qWithId.id) return;
+    if (qWithId.question === currentQ.question && qWithId.fullTitle === currentQ.fullTitle) return;
+    lockscreenQuestionRef.current = qWithId;
+    setLockscreenQuestion(qWithId);
+    try {
+      if (qWithId.lockscreen_id && qWithId.lockscreen_id.startsWith(`LOCK${todayYymmdd}_`)) {
+        localStorage.setItem('anti_current_unsolved_lockscreen_question', JSON.stringify(qWithId));
+      }
+      const key = getLockscreenQuestionKey(qWithId);
+      const map = getLockscreenAnswersMap();
+      if (key && map[key]?.question) {
+        map[key] = { ...map[key], question: { ...map[key].question, question: qWithId.question, fullTitle: qWithId.fullTitle } };
+        localStorage.setItem('anti_lockscreen_answers_map', JSON.stringify(map));
+      }
+    } catch (syncErr) {
+      console.warn('[Lockscreen] Failed to sync question text to localStorage:', syncErr?.message || syncErr);
+    }
+    const nextHist = lockscreenHistoryRef.current.map(item =>
+      item?.lockscreen_id === qWithId.lockscreen_id && item?.id === qWithId.id
+        ? { ...item, question: qWithId.question, fullTitle: qWithId.fullTitle }
+        : item
+    );
+    lockscreenHistoryRef.current = nextHist;
+    setLockscreenHistory(nextHist);
+  };
+
   const [lockscreenUserAnswer, setLockscreenUserAnswer] = useState(() => {
     try {
       const savedQ = localStorage.getItem('anti_current_unsolved_lockscreen_question');
@@ -3869,12 +3903,10 @@ export default function App() {
         const key = getLockscreenQuestionKey(q);
         const map = getLockscreenAnswersMap();
         if (map[key]?.userAnswer !== undefined) {
-          const entryQText = map[key]?.question?.question?.trim();
-          const currentQText = q?.question?.trim();
           const entryLockId = map[key]?.question?.lockscreen_id;
           const currentLockId = q?.lockscreen_id;
           const lockMatches = !entryLockId || !currentLockId || entryLockId === currentLockId;
-          if (lockMatches && (!entryQText || !currentQText || entryQText === currentQText)) {
+          if (lockMatches && isSameLockscreenQuestionRef(map[key]?.question, q)) {
             return map[key].userAnswer;
           }
         }
@@ -3891,12 +3923,10 @@ export default function App() {
         const key = getLockscreenQuestionKey(q);
         const map = getLockscreenAnswersMap();
         if (map[key]?.gradingResult !== undefined) {
-          const entryQText = map[key]?.question?.question?.trim();
-          const currentQText = q?.question?.trim();
           const entryLockId = map[key]?.question?.lockscreen_id;
           const currentLockId = q?.lockscreen_id;
           const lockMatches = !entryLockId || !currentLockId || entryLockId === currentLockId;
-          if (lockMatches && (!entryQText || !currentQText || entryQText === currentQText)) {
+          if (lockMatches && isSameLockscreenQuestionRef(map[key]?.question, q)) {
             return map[key].gradingResult;
           }
         }
@@ -3934,7 +3964,7 @@ export default function App() {
       const currentQText = q.question?.trim();
       const entryLockId = entryQ?.lockscreen_id;
       const currentLockId = q.lockscreen_id;
-      const isTextMismatch = Boolean(entryQText && currentQText && entryQText !== currentQText);
+      const isTextMismatch = entryQ?.id && q?.id ? entryQ.id !== q.id : Boolean(entryQText && currentQText && entryQText !== currentQText);
       const isLockIdMismatch = Boolean(entryLockId && currentLockId && entryLockId !== currentLockId);
       const isServerReset = Boolean(serverAssignment && !serverAssignment.gradingResult && savedEntry.gradingResult);
 
@@ -4013,9 +4043,10 @@ export default function App() {
                 loadQuestionAnswerState(qWithId, data.assignment);
               }
             } else if (serverId && serverId === currentId) {
+              syncLockscreenQuestionText(qWithId, todayYymmdd);
               // Same question ID: if other device graded or updated answer
               const assignmentQ = data.assignment?.question;
-              const assignmentMatches = !assignmentQ || !assignmentQ.question || (qWithId.question && assignmentQ.question.trim() === qWithId.question.trim());
+              const assignmentMatches = isSameLockscreenQuestionRef(assignmentQ, qWithId);
               if (assignmentMatches && data.assignment?.gradingResult && !lockscreenGradingResultRef.current) {
                 setLockscreenGradingResult(data.assignment.gradingResult);
                 if (data.assignment.userAnswer) setLockscreenUserAnswer(data.assignment.userAnswer);
@@ -4087,6 +4118,9 @@ export default function App() {
           const isCurrentPastDate = Boolean(currentId && !currentId.startsWith(`LOCK${todayYymmdd}_`));
           const hasUnsavedDraft = Boolean(lockscreenUserAnswer && lockscreenUserAnswer.trim().length > 0 && !lockscreenGradingResultRef.current);
           const shouldAdoptServerQuestion = forceNew || !currentId || isCurrentPastDate || (serverId !== currentId && !hasUnsavedDraft);
+          if (!shouldAdoptServerQuestion && serverId && serverId === currentId) {
+            syncLockscreenQuestionText(qWithId, todayYymmdd);
+          }
 
           if (shouldAdoptServerQuestion) {
             setLockscreenQuestion(qWithId);
@@ -4123,7 +4157,7 @@ export default function App() {
             }
           } else if (data.assignment?.gradingResult && !lockscreenGradingResultRef.current) {
             const assignmentQ = data.assignment?.question;
-            const assignmentMatches = !assignmentQ || !assignmentQ.question || (qWithId.question && assignmentQ.question.trim() === qWithId.question.trim());
+            const assignmentMatches = isSameLockscreenQuestionRef(assignmentQ, qWithId);
             if (assignmentMatches) {
               setLockscreenGradingResult(data.assignment.gradingResult);
               if (data.assignment.userAnswer) setLockscreenUserAnswer(data.assignment.userAnswer);
@@ -4131,7 +4165,7 @@ export default function App() {
             }
           } else if (!data.assignment?.gradingResult && lockscreenGradingResultRef.current) {
             const assignmentQ = data.assignment?.question;
-            const assignmentMatches = !assignmentQ || !assignmentQ.question || (qWithId.question && assignmentQ.question.trim() === qWithId.question.trim());
+            const assignmentMatches = isSameLockscreenQuestionRef(assignmentQ, qWithId);
             if (assignmentMatches) {
               clearLockscreenAnswerForQuestion(qWithId);
               setLockscreenGradingResult(null);

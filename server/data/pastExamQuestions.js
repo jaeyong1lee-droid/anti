@@ -2519,8 +2519,8 @@ export const defaultPastExamQuestions = [
     "sessionName": "제127회",
     "period": "제1교시",
     "number": 7,
-    "question": "Mohr 원상의 펴면기점 (Origin of plane)",
-    "fullTitle": "[제127회 제1교시 7번] Mohr 원상의 펴면기점 (Origin of plane)",
+    "question": "Mohr 원상의 평면기점 (Origin of plane)",
+    "fullTitle": "[제127회 제1교시 7번] Mohr 원상의 평면기점 (Origin of plane)",
     "file": "제127회 토질및기초기술사(2022년).pdf"
   },
   {

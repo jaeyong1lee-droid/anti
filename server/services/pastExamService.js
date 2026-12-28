@@ -5,6 +5,21 @@ import { saveSessionValue } from './aiService.js';
 import { defaultPastExamQuestions } from '../data/pastExamQuestions.js';
 
 const DEFAULT_EXAMS_DIR = 'D:/OneDrive - 대우건설/05.기술사/기출문제';
+const CANONICAL_EXAM_MAP = new Map((defaultPastExamQuestions || []).map(q => [q.id, q]));
+
+export function canonicalizeExamQuestion(question) {
+  if (!question || typeof question !== 'object' || !question.id) return question;
+  const canonical = CANONICAL_EXAM_MAP.get(question.id);
+  if (!canonical) return question;
+  if (question.question === canonical.question && question.fullTitle === canonical.fullTitle) {
+    return question;
+  }
+  return {
+    ...question,
+    question: canonical.question,
+    fullTitle: canonical.fullTitle
+  };
+}
 
 let cachedExamQuestions = null;
 let lastScanTime = 0;
@@ -350,7 +365,8 @@ async function _getActiveLockscreenAssignmentCore(forceNew = false) {
  */
 export async function selectActiveLockscreenAssignment(targetQuestion, userAnswer = '', gradingResult = null, hint = '') {
   if (!targetQuestion) return null;
-  const lockscreenId = targetQuestion.lockscreen_id || null;
+  const normalizedTarget = canonicalizeExamQuestion(targetQuestion);
+  const lockscreenId = normalizedTarget.lockscreen_id || null;
   const { dateStr, yymmdd } = getKSTDateInfo();
 
   let seq = 1;
@@ -365,11 +381,11 @@ export async function selectActiveLockscreenAssignment(targetQuestion, userAnswe
 
   const assignment = {
     lockscreen_id: lockscreenId || `LOCK${yymmdd}_${seq}`,
-    date: targetQuestion.date || (qYymmdd === yymmdd ? dateStr : `20${qYymmdd.slice(0, 2)}-${qYymmdd.slice(2, 4)}-${qYymmdd.slice(4, 6)}`),
+    date: normalizedTarget.date || (qYymmdd === yymmdd ? dateStr : `20${qYymmdd.slice(0, 2)}-${qYymmdd.slice(2, 4)}-${qYymmdd.slice(4, 6)}`),
     yymmdd: qYymmdd,
     seq,
     question: {
-      ...targetQuestion,
+      ...normalizedTarget,
       lockscreen_id: lockscreenId || `LOCK${yymmdd}_${seq}`
     },
     userAnswer: userAnswer || '',
@@ -432,6 +448,7 @@ export async function updateActiveLockscreenAnswer(userAnswer, gradingResult, hi
         if (typeof userAnswer === 'string') assignment.userAnswer = userAnswer;
         if (gradingResult !== undefined) assignment.gradingResult = gradingResult;
         if (hint !== undefined) assignment.hint = hint;
+        assignment.question = canonicalizeExamQuestion(assignment.question);
         assignment.updatedAt = Date.now();
         await saveSessionValue('current_lockscreen_assignment', JSON.stringify(assignment));
 
@@ -458,6 +475,7 @@ export async function updateActiveLockscreenAnswer(userAnswer, gradingResult, hi
  */
 export async function saveRecentLockscreenSubmission({ question, userAnswer, gradingResult, hint, overwrite = false }) {
   if (!question) return [];
+  const normalizedQuestion = canonicalizeExamQuestion(question);
   // Gating: Only genuinely attempted or graded questions belong in recent submissions!
   const hasScore = gradingResult && typeof gradingResult.score === 'number' && !(gradingResult.score === 0 && gradingResult.reason?.includes('입력되지 않았습니다'));
   const hasAnswer = typeof userAnswer === 'string' && userAnswer.trim().length > 0;
@@ -476,7 +494,7 @@ export async function saveRecentLockscreenSubmission({ question, userAnswer, gra
       }
     }
 
-    const qId = question.id || `${question.sessionName}_${question.number}` || question.question;
+    const qId = normalizedQuestion.id || `${normalizedQuestion.sessionName}_${normalizedQuestion.number}` || normalizedQuestion.question;
     const existingIndex = list.findIndex(item => {
       const itemQId = item.question?.id || `${item.question?.sessionName}_${item.question?.number}` || item.question?.question;
       return itemQId === qId;
@@ -484,7 +502,7 @@ export async function saveRecentLockscreenSubmission({ question, userAnswer, gra
 
     const entry = {
       id: qId,
-      question: { ...question },
+      question: { ...normalizedQuestion },
       userAnswer: typeof userAnswer === 'string' ? userAnswer : '',
       gradingResult: gradingResult || null,
       hint: hint || '',
