@@ -4,13 +4,13 @@ import { BufferedTextarea } from './BufferedInput';
 import { PopoutWindow } from './PopoutWindow';
 import { getTableScoreColorTheme, areCellsEqual, isOverviewReview as isOverviewReviewHelper, getAnswerValue, getGradingResult, getCorrectAnswerForInput } from '../utils/renderingHelpers';
 import { getTableStorageKey, getDefaultColumnWidths } from '../utils/markdownTableRenderer';
+import { stripKnownHtmlTags } from '../utils/tableParsers';
 
 const normalize = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, '');
 const cleanCellText = (cell) => {
   if (typeof cell !== 'string') return cell;
-  let clean = cell.replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"');
-  clean = clean.replace(/<[^>]*>/g, '');
-  return clean.trim();
+  const decoded = cell.replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"');
+  return stripKnownHtmlTags(decoded).replace(/<(?=!|\/?[A-Za-z])/g, '< ');
 };
 
 export const TableQuiz = React.memo(function TableQuiz({ 

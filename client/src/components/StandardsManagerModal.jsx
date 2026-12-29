@@ -67,8 +67,10 @@ export function StandardsManagerModal({ manager }) {
     setEditingContent,
     isSaving,
     isLoading,
+    hasLoaded,
     titleRef,
     contentRef,
+    openManage,
     closeManage,
     openAdd,
     openEdit,
@@ -117,6 +119,17 @@ export function StandardsManagerModal({ manager }) {
                 <div className="flex flex-col items-center justify-center py-16 gap-2 w-full">
                   <div className={`w-6 h-6 border-2 ${theme.spinner} border-t-transparent rounded-full animate-spin`} />
                   <span className={`text-[10px] ${theme.loadingText} font-bold animate-pulse`}>{spec.loadingText}</span>
+                </div>
+              ) : !hasLoaded ? (
+                <div className="flex flex-col items-center justify-center py-12 gap-3 border border-rose-500/30 bg-rose-950/20 rounded-xl w-full">
+                  <span className="text-xs text-rose-300 font-bold">{spec.loadErrorText}</span>
+                  <button
+                    type="button"
+                    onClick={openManage}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                  >
+                    다시 불러오기
+                  </button>
                 </div>
               ) : (
                 <div className={`overflow-x-auto border border-slate-800 rounded-xl ${isSticky ? 'max-h-[60vh] overflow-y-auto' : ''}`}>
@@ -170,6 +183,7 @@ export function StandardsManagerModal({ manager }) {
                                       onClick={() => openEdit(std)}
                                       className={`p-1.5 hover:bg-slate-800 rounded-lg ${theme.editIconBtn} transition-colors cursor-pointer`}
                                       title="지침 수정"
+                                      disabled={!hasLoaded || isSaving}
                                     >
                                       <Edit2 size={13} />
                                     </button>
@@ -177,7 +191,7 @@ export function StandardsManagerModal({ manager }) {
                                       onClick={() => deleteItem(std.id)}
                                       className="p-1.5 hover:bg-slate-800 rounded-lg text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
                                       title="지침 삭제"
-                                      disabled={isSaving}
+                                      disabled={!hasLoaded || isSaving}
                                     >
                                       <Trash2 size={13} />
                                     </button>
@@ -188,6 +202,7 @@ export function StandardsManagerModal({ manager }) {
                                       type="button"
                                       onClick={() => openEdit(std)}
                                       className={`px-2 py-1 border rounded-lg transition-all text-[10px] font-black cursor-pointer active:scale-95 flex items-center gap-1 ${theme.editBtn}`}
+                                      disabled={!hasLoaded || isSaving}
                                     >
                                       <span>✏️ 수정</span>
                                     </button>
@@ -195,7 +210,7 @@ export function StandardsManagerModal({ manager }) {
                                       type="button"
                                       onClick={() => deleteItem(std.id)}
                                       className="px-2 py-1 bg-rose-600/10 border border-rose-500/20 hover:bg-rose-600/20 hover:border-rose-500/40 text-rose-400 rounded-lg transition-all text-[10px] font-black cursor-pointer active:scale-95 flex items-center gap-1"
-                                      disabled={isSaving}
+                                      disabled={!hasLoaded || isSaving}
                                     >
                                       <span>❌ 삭제</span>
                                     </button>
@@ -215,8 +230,8 @@ export function StandardsManagerModal({ manager }) {
             <div className="flex justify-between items-center pt-2 border-t border-slate-800">
               <button
                 onClick={openAdd}
-                disabled={isLoading || isSaving}
-                className={`px-4 py-2 ${theme.primaryBtn} text-white rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer flex items-center gap-1.5`}
+                disabled={!hasLoaded || isLoading || isSaving}
+                className={`px-4 py-2 ${theme.primaryBtn} disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer flex items-center gap-1.5`}
               >
                 <span>{spec.addButtonLabel}</span>
               </button>
@@ -296,8 +311,8 @@ export function StandardsManagerModal({ manager }) {
               </button>
               <button
                 onClick={saveEdit}
-                disabled={isSaving}
-                className={`px-4 py-2 ${theme.primaryBtn} text-white rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer flex items-center gap-1.5`}
+                disabled={!hasLoaded || isSaving}
+                className={`px-4 py-2 ${theme.primaryBtn} disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer flex items-center gap-1.5`}
               >
                 {isSaving ? (
                   <>

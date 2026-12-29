@@ -9971,14 +9971,19 @@ ${item.intuitive || ''}
     startProgressPolling(progressId);
 
     try {
-      // Find latest updated table content from formulaTables state if available
-      const cleanQTitle = (currentQ?.question || '').replace(/^[.*?]s*/, '').trim();
-      const matchingTable = (formulaTables || []).find(t => 
-        t.id === currentQ?.id || 
-        t.id === currentQ?.originalId || 
-        (t.title && cleanQTitle.includes(t.title)) || 
-        (t.title && t.title.includes(cleanQTitle))
-      );
+      // Find latest updated table content from formulaTables state if available (tiered match)
+      const cleanQTitle = (currentQ?.question || '').replace(/^\[.*?\]\s*/, '').trim();
+      const tables = formulaTables || [];
+      const matchingTable =
+        (currentQ?.id != null ? tables.find(t => t.id === currentQ.id) : null) ||
+        (currentQ?.originalId != null ? tables.find(t => t.id === currentQ.originalId) : null) ||
+        (cleanQTitle ? tables.find(t => t.title && t.title.trim() === cleanQTitle) : null) ||
+        (cleanQTitle.length >= 2
+          ? tables.find(t => {
+              const title = t.title ? t.title.trim() : '';
+              return title.length >= 2 && (cleanQTitle.includes(title) || title.includes(cleanQTitle));
+            })
+          : null);
       const latestTableContent = matchingTable ? (matchingTable.comparison || matchingTable.markdown || matchingTable.content || matchingTable.html) : null;
 
       const body = {

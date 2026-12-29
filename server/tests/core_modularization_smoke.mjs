@@ -1243,10 +1243,12 @@ async function verifyPhase2Modularization() {
   });
 
   // 3. Table & Overview parser parity (16 geotechnical & security cases)
-  const { splitMarkdownRowSafe, parseMarkdownTableServer, parseAnyTableServer, parseOverviewContentServer } =
+  const { splitMarkdownRowSafe, parseMarkdownTableServer, parseAnyTableServer, parseOverviewContentServer, stripKnownHtmlTags: serverStripHtml } =
     await import(pathToFileURL(path.join(serverDir, 'utils', 'tableOverviewParser.js')).href);
-  const { parseMarkdownTable: clientParseMd } =
+  const { parseMarkdownTable: clientParseMd, parseOverviewContent: clientParseOverview, stripKnownHtmlTags: clientStripHtml } =
     await import(pathToFileURL(path.resolve(serverDir, '..', 'client', 'src', 'utils', 'tableParsers.js')).href);
+  const { canMutateStandards } =
+    await import(pathToFileURL(path.resolve(serverDir, '..', 'client', 'src', 'utils', 'standardsGuard.js')).href);
 
   // Case 1: Liquefaction overview
   const ov1 = parseOverviewContentServer("| 구분 | 내용 |\n|---|---|\n| 개요 | 포화 사질토 액상화 |\n| 메커니즘 | 과잉간극수압 상승 |");
@@ -1325,17 +1327,86 @@ async function verifyPhase2Modularization() {
   assert.deepEqual(t15.headers, ['항목', '기준']);
   assert.deepEqual(t15.rows, [['N치', '10 < N 이고 M > 30'], ['강도', '10 MPa']]);
 
-  // Case 16: ReDoS guard on hostile unclosed HTML tag strings (must finish << 100ms)
+  // Case 16: ReDoS guard on hostile unclosed HTML tag strings (must finish << 200ms)
   const redosStart = Date.now();
   for (const hostile of [
-    `| a | <b${' a = '.repeat(4000)}! |`,
-    `| a | <b${' a="x"'.repeat(4000)}! |`,
-    `| a | <b${' a='.repeat(4000)}! |`
+    `| a | <b${' a = '.repeat(8000)}! |`,
+    `| a | <b${' a="x"'.repeat(8000)}! |`,
+    `| a | <b${' a='.repeat(8000)}! |`,
+    '<!--'.repeat(50000),
+    '<!--' + 'a'.repeat(200000),
+    `<g${' class='.repeat(8000)}!`,
+    `<div ${'<div '.repeat(8000)}!`,
+    '<!doctype ' + 'a'.repeat(50000),
+    `<a ${'href=x '.repeat(8000)}!`,
+    `<b ${'class '.repeat(8000)}!`,
   ]) {
-    parseMarkdownTableServer(`| 항목 | 값 |\n|---|---|\n${hostile}`);
+    serverStripHtml(hostile);
+    clientStripHtml(hostile);
   }
   const redosElapsed = Date.now() - redosStart;
   assert.ok(redosElapsed < 200, `ReDoS guard failed: took ${redosElapsed}ms`);
+
+  // Case 17: Wave 2 Phase 5-E — LatexRenderer:717 whitelist superset, reassembly, br, details, inequalities
+  const lrSrc = fs.readFileSync(path.resolve(serverDir, '..', 'client', 'src', 'components', 'LatexRenderer.jsx'), 'utf8');
+  const wlMatch = lrSrc.match(/const hasHtml = \/\\?<\/?\(([^)]+)\)/) || lrSrc.match(/const hasHtml = \/<\\?\/\?\(([^)]+)\)/);
+  assert.ok(wlMatch, 'Could not locate LatexRenderer hasHtml whitelist');
+  const wlTags = wlMatch[1].split('|').map((t) => (t === 'h[1-6]' ? 'h1' : t));
+  for (const tag of wlTags) {
+    const sample = tag === 'br' ? '증가<br>침하' : `<${tag} class="x">값</${tag}>`;
+    const outS = serverStripHtml(sample);
+    const outC = clientStripHtml(sample);
+    assert.equal(outS, tag === 'br' ? '증가\n침하' : '값', `server failed to strip <${tag}>`);
+    assert.equal(outC, tag === 'br' ? '증가\n침하' : '값', `client failed to strip <${tag}>`);
+  }
+  for (const [inp, exp] of [
+    ['<im<b>g src=x onerror=alert(1)>', ''],
+    ['<scr<b>ipt>alert(1)</scr</b>ipt>', 'alert(1)'],
+    ['증가<br>침하', '증가\n침하'],
+    ['<details>x</details>', 'x'],
+    ['<summary>s</summary><label>l</label>', 'sl'],
+    ['10 < N 이고 M > 30', '10 < N 이고 M > 30'],
+    ['a<b and c>d', 'a<b and c>d'],
+    ['0<i or i>10', '0<i or i>10'],
+    ['<!-- hidden -->표시', '표시'],
+  ]) {
+    assert.equal(serverStripHtml(inp), exp, `server strip mismatch for ${inp}`);
+    assert.equal(clientStripHtml(inp), exp, `client strip mismatch for ${inp}`);
+  }
+
+  // Case 18: Overview parser column-count guard (bold **개요**, multi-col **메커니즘**/공학적 의미, trailing 2-col 공학적 의미)
+  const ovComplex = [
+    '| 구분 | 내용 |',
+    '|---|---|',
+    '| **개요** | 정의A |',
+    '| 메커니즘 | 실제메커니즘 |',
+    '| 비교표 | 항목 | A | B |',
+    '| **메커니즘** | a1 | b1 |',
+    '| 공학적 의미 | a2 | b2 |',
+    '| 공학적 의미 | $\\sum |M_R|$ |',
+  ].join('\n');
+  const ovSrv = parseOverviewContentServer(ovComplex);
+  const ovCli = clientParseOverview(ovComplex);
+  assert.equal(ovSrv.definition, '정의A');
+  assert.equal(ovSrv.mechanism, '실제메커니즘');
+  assert.equal(ovCli.definition, '정의A');
+  assert.equal(ovCli.mechanism, '실제메커니즘');
+  assert.ok(ovCli.comparison.includes('| **메커니즘** | a1 | b1 |'), '3-col **메커니즘** row must stay in comparison');
+  assert.ok(ovCli.comparison.includes('| 공학적 의미 | a2 | b2 |'), '3-col 공학적 의미 row must stay in comparison');
+  assert.equal(ovCli.significance, '$\\sum |M_R|$', 'trailing 2-col 공학적 의미 with abs pipe must populate significance');
+
+  // Case 19: Missing closing pipe with <br> triggers strictly-better legacy retry (server + client)
+  const brMissingPipe = '| 구분 | 장점 | 단점<br>|---|---|---<br>| A | 빠른 | 비쌈';
+  const brSrv = parseMarkdownTableServer(brMissingPipe);
+  const brCli = clientParseMd(brMissingPipe);
+  assert.ok(brSrv && brSrv.rows.length === 1 && brSrv.rows[0].length <= brSrv.headers.length);
+  assert.ok(brCli && brCli.tableData.rows.length === 1 && brCli.tableData.rows[0].length <= brCli.tableData.headers.length);
+
+  // Case 20: standardsGuard pure mutation guard
+  assert.equal(canMutateStandards({ hasLoaded: false, loadedUrl: '/api/a', targetUrl: '/api/a' }), false);
+  assert.equal(canMutateStandards({ hasLoaded: true, loadedUrl: '/api/a', targetUrl: '/api/b' }), false);
+  assert.equal(canMutateStandards({ hasLoaded: true, loadedUrl: null, targetUrl: '/api/a' }), false);
+  assert.equal(canMutateStandards({ hasLoaded: true, loadedUrl: '/api/a', targetUrl: '/api/a' }), true);
 }
 
 main().catch((err) => {

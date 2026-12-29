@@ -142,20 +142,60 @@ export function normalizeMarkdownBrBoundaries(rawStr) {
   return outLines.join('\n');
 }
 
-const KNOWN_INLINE_HTML_TAG_RE = /<\/?(?:b|i|u|em|strong|span|div|p|sub|sup|font|a|small|code|table|thead|tbody|tfoot|tr|th|td|ul|ol|li|mark|s|del|ins|kbd|hr|h[1-6]|img)(?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/gi;
+const MULTI_CHAR_HTML_TAGS = [
+  'html','head','body','title','meta','link','base','style','script','noscript','iframe','object','embed','canvas','form','input','textarea','select','option','button','label','details','summary',
+  'table','thead','tbody','tfoot','tr','th','td','caption','colgroup','col',
+  'div','span','section','article','header','footer','nav','main','aside','pre','code','blockquote','center','br','hr','ul','ol','li','dl','dt','dd',
+  'em','strong','small','sub','sup','font','mark','del','ins','kbd','strike','h[1-6]','img','figure','figcaption',
+  'svg','path','polyline','line','polygon','rect','circle','ellipse','foreignObject','text','tspan','defs','marker','clipPath','pattern','image','use','symbol','linearGradient','radialGradient','stop'
+].join('|');
+const SINGLE_CHAR_HTML_TAGS = 'a|b|g|i|p|s|u';
+const DOCTYPE_RE = /<!doctype(?:\s+[^<>]*)?>/gi;
+const MULTI_HTML_TAG_RE = new RegExp(`</?(?:${MULTI_CHAR_HTML_TAGS})(?=[\\s/>])(?:"[^"]*"|'[^']*'|[^<>"'])*>`, 'gi');
+const SINGLE_HTML_TAG_RE = new RegExp(
+  `</(?:${SINGLE_CHAR_HTML_TAGS})\\s*>|<(?:${SINGLE_CHAR_HTML_TAGS})(?:\\s*\\/?>|\\s+(?:(?:class|style|id|href|target|rel|title|name|dir|lang|transform|fill|stroke|opacity|(?:data|aria)-[\\w-]+)(?=[\\s=>/])|[\\w:-]+\\s*=)(?:"[^"]*"|'[^']*'|[^<>"'])*>)`,
+  'gi'
+);
 
-function cleanCellHtml(cell) {
-  return String(cell || '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(KNOWN_INLINE_HTML_TAG_RE, '')
-    .trim();
+function stripHtmlCommentsLinear(str) {
+  if (!str.includes('<!--')) return str;
+  let out = '';
+  let cursor = 0;
+  while (cursor < str.length) {
+    const start = str.indexOf('<!--', cursor);
+    if (start === -1) {
+      out += str.slice(cursor);
+      break;
+    }
+    out += str.slice(cursor, start);
+    const end = str.indexOf('-->', start + 4);
+    if (end === -1) {
+      out += str.slice(start);
+      break;
+    }
+    cursor = end + 3;
+  }
+  return out;
 }
 
-export function parseMarkdownTableServer(questionText) {
-  if (!questionText) return null;
-  const normalized = normalizeMarkdownBrBoundaries(questionText);
-  const lines = normalized.split('\n');
+export function stripKnownHtmlTags(cell) {
+  let s = String(cell || '');
+  for (let pass = 0; pass < 8; pass++) {
+    const next = stripHtmlCommentsLinear(s.replace(/<br\s*\/?>/gi, '\n'))
+      .replace(DOCTYPE_RE, '')
+      .replace(MULTI_HTML_TAG_RE, '')
+      .replace(SINGLE_HTML_TAG_RE, '');
+    if (next === s) break;
+    s = next;
+  }
+  return s.trim();
+}
 
+function cleanCellHtml(cell) {
+  return stripKnownHtmlTags(cell);
+}
+
+function parseMarkdownTableFromLines(lines) {
   for (let i = 0; i < lines.length - 1; i++) {
     const line = lines[i].trim();
     if (!line.includes('|')) continue;
@@ -184,6 +224,25 @@ export function parseMarkdownTableServer(questionText) {
     }
   }
   return null;
+}
+
+export function parseMarkdownTableServer(questionText) {
+  if (!questionText) return null;
+  const rawStr = typeof questionText === 'string' ? questionText : String(questionText);
+  const normalized = normalizeMarkdownBrBoundaries(rawStr);
+  const initial = parseMarkdownTableFromLines(normalized.split('\n'));
+  const hasBadRow = initial && initial.rows.some((r) => r.length > initial.headers.length);
+  if ((!initial || hasBadRow) && /<br\s*\/?>/i.test(rawStr)) {
+    const legacy = parseMarkdownTableFromLines(rawStr.replace(/<br\s*\/?>/gi, '\n').split('\n'));
+    if (
+      legacy &&
+      legacy.rows.length >= (initial ? initial.rows.length : 0) &&
+      legacy.rows.every((r) => r.length <= legacy.headers.length)
+    ) {
+      return legacy;
+    }
+  }
+  return initial;
 }
 
 export function parseAnyTableServer(tableStr) {
@@ -249,7 +308,10 @@ export function parseOverviewContentServer(content) {
     }
 
     const sectionMatch = trimmed.match(/^\|\s*([^|]+)\s*\|?\s*([\s\S]*)$/);
-    const rawKeyCandidate = sectionMatch ? sectionMatch[1].trim() : '';
+    const plain = sectionMatch ? sectionMatch[1].trim() : '';
+    const norm = plain.replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+    const isTwoCol = sectionMatch ? splitMarkdownRowSafe(trimmed).length <= 2 : false;
+    const rawKeyCandidate = (norm === plain || isTwoCol) ? norm : plain;
     const isTopLevelKey =
       rawKeyCandidate === '개요' ||
       rawKeyCandidate.startsWith('개요(') ||
@@ -261,7 +323,8 @@ export function parseOverviewContentServer(content) {
       rawKeyCandidate === '공학적 의미 및 한계성' ||
       rawKeyCandidate === '의미/한계성' ||
       rawKeyCandidate === '직관적의미' ||
-      rawKeyCandidate === '직관적';
+      rawKeyCandidate === '직관적' ||
+      (isTwoCol && (rawKeyCandidate === '공학적 의미' || rawKeyCandidate === '직관적 의미'));
 
     if (sectionMatch && isTopLevelKey) {
       let rawVal = sectionMatch[2].trim();

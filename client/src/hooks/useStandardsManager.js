@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../utils/config';
+import { canMutateStandards } from '../utils/standardsGuard';
 
 export const STANDARDS_SPECS = {
   engineering: {
@@ -26,7 +27,7 @@ export const STANDARDS_SPECS = {
     contentPlaceholder: '예:\n[🌊 침투 및 파이핑 추가 기준]:\n- 상하류 수두차가 줄어들면 동수경사와 침투수력이 감소한다.',
     deleteConfirmText: '정말 이 공학 기준을 삭제하시겠습니까?',
     deletedToast: '기준이 삭제되었습니다.',
-    savedToast: '기준이 저장되었습니다.',
+    savedToast: '공학 기준이 저장되었습니다.',
     accent: 'violet',
     contentDisplay: 'summary',
     maxWidthClass: 'max-w-4xl',
@@ -210,8 +211,11 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
   const [editingContent, setEditingContent] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const titleRef = useRef(null);
   const contentRef = useRef(null);
+  const requestTokenRef = useRef(0);
+  const loadedUrlRef = useRef(null);
 
   useEffect(() => {
     if (showEdit && spec.autoFocus) {
@@ -238,24 +242,39 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
       if (showNotification) showNotification('선택된 토픽이 없습니다.', 'error');
       return;
     }
+    const token = ++requestTokenRef.current;
+    loadedUrlRef.current = null;
+    setItems([]);
+    setHasLoaded(false);
     setShowManage(true);
     setIsLoading(true);
     try {
       const res = await fetch(url);
+      if (token !== requestTokenRef.current) return;
       if (!res.ok) throw new Error(spec.loadErrorText);
       const data = await res.json();
+      if (token !== requestTokenRef.current) return;
       setItems(data[spec.payloadKey] || []);
+      loadedUrlRef.current = url;
+      setHasLoaded(true);
     } catch (err) {
+      if (token !== requestTokenRef.current) return;
       console.error(err);
       if (showNotification) showNotification(err.message, 'error');
     } finally {
-      setIsLoading(false);
+      if (token === requestTokenRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   const closeManage = () => setShowManage(false);
 
   const openAdd = () => {
+    if (!hasLoaded) {
+      if (showNotification) showNotification('목록을 불러온 후에만 수정/저장할 수 있습니다.', 'error');
+      return;
+    }
     setEditingItem(null);
     setEditingTitle('');
     setEditingContent('');
@@ -263,6 +282,10 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
   };
 
   const openEdit = (item) => {
+    if (!hasLoaded) {
+      if (showNotification) showNotification('목록을 불러온 후에만 수정/저장할 수 있습니다.', 'error');
+      return;
+    }
     setEditingItem(item);
     setEditingTitle(item.title || '');
     setEditingContent(item.content || '');
@@ -274,6 +297,10 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
   const deleteItem = async (id) => {
     const url = resolveEndpoint();
     if (!url) return;
+    if (!canMutateStandards({ hasLoaded, loadedUrl: loadedUrlRef.current, targetUrl: url })) {
+      if (showNotification) showNotification('목록을 불러온 후에만 수정/저장할 수 있습니다.', 'error');
+      return;
+    }
     if (!window.confirm(spec.deleteConfirmText)) return;
     const updatedList = items.map((s) => (s.id === id ? { ...s, isDeleted: true } : s));
     setIsSaving(true);
@@ -301,6 +328,10 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
     const url = resolveEndpoint();
     if (!url) {
       if (showNotification) showNotification('선택된 토픽이 없습니다.', 'error');
+      return;
+    }
+    if (!canMutateStandards({ hasLoaded, loadedUrl: loadedUrlRef.current, targetUrl: url })) {
+      if (showNotification) showNotification('목록을 불러온 후에만 수정/저장할 수 있습니다.', 'error');
       return;
     }
     if (!editingTitle.trim()) {
@@ -356,6 +387,7 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
     setEditingContent,
     isSaving,
     isLoading,
+    hasLoaded,
     titleRef,
     contentRef,
     openManage,
