@@ -31,7 +31,9 @@ try {
   CACHE_DIR = path.join(os.tmpdir(), 'kcsc_cache');
   try {
     if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
-  } catch (err) {}
+  } catch (err) {
+    console.warn('[kcscService] Cache dir init skipped:', err?.message || err);
+  }
 }
 
 // 기본 KCSC OpenAPI 인증키 (환경변수 KCSC_API_KEY 우선)
@@ -198,7 +200,9 @@ export async function fetchCodeList(docType = 'KDS', forceRefresh = false) {
         const fallbackData = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
         memoryCodeListCache.set(type, fallbackData);
         return fallbackData;
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[kcscService] Code list cache fallback read failed:', e?.message || e);
+      }
     }
   }
 
@@ -257,7 +261,9 @@ export async function fetchCodeViewer(docType, code, forceRefresh = false) {
         const fallbackData = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
         memoryViewerCache.set(cacheKey, fallbackData);
         return fallbackData;
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[kcscService] Viewer cache fallback read failed:', e?.message || e);
+      }
     }
   }
 

@@ -297,7 +297,9 @@ async function _callLLMWithFailoverCore(systemInstruction, userPrompt, image = n
         globalAnthropicApiKey = anthropicKey;
         process.env.ANTHROPIC_API_KEY = anthropicKey;
       }
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[aiService] Failed to sync ANTHROPIC_API_KEY env:', e?.message || e);
+    }
   }
 
   const keyErrors = [];
@@ -448,7 +450,11 @@ async function _callLLMWithFailoverCore(systemInstruction, userPrompt, image = n
       Object.assign(options.metaOut, meta);
     }
     if (options && typeof options.onModelResolved === 'function') {
-      try { options.onModelResolved(meta); } catch {}
+      try {
+        options.onModelResolved(meta);
+      } catch (cbErr) {
+        console.warn('[aiService] onModelResolved callback failed:', cbErr?.message || cbErr);
+      }
     }
   };
   const failedKeys = new Set();

@@ -35,7 +35,9 @@ try {
   WIKI_CACHE_DIR = path.join(os.tmpdir(), 'wiki_cache');
   try {
     if (!fs.existsSync(WIKI_CACHE_DIR)) fs.mkdirSync(WIKI_CACHE_DIR, { recursive: true });
-  } catch (err) {}
+  } catch (err) {
+    console.warn('[wikipediaService] Cache dir init skipped:', err?.message || err);
+  }
 }
 
 import crypto from 'crypto';
@@ -517,7 +519,9 @@ export async function getWikiSummary(title, lang = 'en') {
       const data = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
       memoryWikiCache.set(cacheKey, data);
       return data;
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[wikipediaService] Wiki cache read failed:', e?.message || e);
+    }
   }
 
   // 1. Action API를 통한 풍부한 공학 본문(Rich Full Extract) 우선 수집
@@ -540,10 +544,14 @@ export async function getWikiSummary(title, lang = 'en') {
       memoryWikiCache.set(cacheKey, result);
       try {
         fs.writeFileSync(cachePath, JSON.stringify(result, null, 2), 'utf8');
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[wikipediaService] Wiki fulltext cache write failed:', e?.message || e);
+      }
       return result;
     }
-  } catch (err) {}
+  } catch (err) {
+    console.warn('[wikipediaService] Wiki fulltext fetch failed, falling back to summary:', err?.message || err);
+  }
 
   // 2. 풀텍스트 실패 시 기본 요약(REST summary) API로 안전한 Fallback
   const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanTitle)}`;
@@ -560,7 +568,9 @@ export async function getWikiSummary(title, lang = 'en') {
     memoryWikiCache.set(cacheKey, result);
     try {
       fs.writeFileSync(cachePath, JSON.stringify(result, null, 2), 'utf8');
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[wikipediaService] Wiki summary cache write failed:', e?.message || e);
+    }
     return result;
   }
 
@@ -641,7 +651,9 @@ export async function refineQueryToEnglishWikiTitle(queryText) {
         memoryWikiCache.set(cacheKey, data.refinedTitle);
         return data.refinedTitle;
       }
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[wikipediaService] Refined title cache read failed:', e?.message || e);
+    }
   }
 
   // 4. AI(Gemini) 동적 번역 및 표제어 정제
@@ -664,7 +676,9 @@ export async function refineQueryToEnglishWikiTitle(queryText) {
       memoryWikiCache.set(cacheKey, cleanTitle);
       try {
         fs.writeFileSync(cachePath, JSON.stringify({ original: cleanInput, refinedTitle: cleanTitle }, null, 2), 'utf8');
-      } catch (err) {}
+      } catch (err) {
+        console.warn('[wikipediaService] Refined title cache write failed:', err?.message || err);
+      }
       return cleanTitle;
     }
   } catch (err) {

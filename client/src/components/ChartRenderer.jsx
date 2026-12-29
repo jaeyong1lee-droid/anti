@@ -1,18 +1,10 @@
 import React from 'react';
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer
-} from 'recharts';
 
 import { renderKatexString, cleanAndSanitizeMathText } from '../utils/renderingHelpers';
 import { healLatexFormulas } from '../utils/latexUtils';
 import { LatexRenderer } from './LatexRenderer';
+
+const ChartRendererPlot = React.lazy(() => import('./ChartRendererPlot'));
 
 /**
  * 🪶 autoWrapBareMath: 차트 데이터 내에 AI가 달러 기호($)를 누락하고 보낸 날것의 LaTeX 수식을 $...$로 자동 래핑
@@ -180,48 +172,6 @@ export const renderMixedText = (text, isMarkdown = false) => {
   return result;
 };
 
-// Custom Tooltip with KaTeX support via LatexRenderer
-const CustomTooltip = ({ active, payload, label }) => {
-  if (active && payload && payload.length) {
-    const labelStr = label !== undefined && label !== null ? String(label) : '';
-    const labelHasMath = labelStr.includes('$') || labelStr.includes('\\');
-    return (
-      <div className="bg-slate-900 border border-slate-700/60 p-2 sm:p-3 rounded-lg shadow-xl text-slate-200">
-        <div className="text-[9px] sm:text-[11px] font-bold mb-1.5 border-b border-slate-700/60 pb-1">
-          {labelHasMath ? <LatexRenderer text={labelStr} forceInline={true} /> : <span>{labelStr}</span>}
-        </div>
-        {payload.map((entry, index) => {
-          const nameStr = entry?.name !== undefined && entry?.name !== null ? String(entry.name) : '';
-          return (
-            <div key={index} className="flex items-center gap-1.5 text-[9px] sm:text-[11px] font-semibold" style={{ color: entry.color }}>
-              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full" style={{ backgroundColor: entry.color }}></span>
-              <LatexRenderer text={nameStr} forceInline={true} />: <span className="font-mono ml-1 font-bold">{entry.value}</span>
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
-  return null;
-};
-
-// Custom Legend to support KaTeX via LatexRenderer
-const CustomLegend = (props) => {
-  const { payload } = props;
-  if (!Array.isArray(payload)) return null;
-  
-  return (
-    <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 mt-2.5 w-full px-2">
-      {payload.map((entry, index) => (
-        <li key={`item-${index}`} className="flex items-center gap-1.5 text-[9.5px] sm:text-xs font-bold text-slate-300">
-          <span className="block w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full" style={{ backgroundColor: entry.color }}></span>
-          <LatexRenderer text={String(entry.value ?? '')} forceInline={true} />
-        </li>
-      ))}
-    </ul>
-  );
-};
-
 // Recharts 표준 규격 및 Chart.js ({ type, data: { labels, datasets } }) 규격을 상호 호환 정규화하는 헬퍼
 export const normalizeChartData = (raw) => {
   if (!raw || typeof raw !== 'object') return null;
@@ -331,64 +281,6 @@ const ChartRenderer = ({ data: rawData, height, compact = false, hideHeader = fa
 
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
 
-  // Custom tick formatter to render KaTeX in Axis ticks (via <foreignObject>)
-  // Recharts XAxis tick supports React elements
-  const CustomTickX = ({ x, y, payload }) => {
-    const val = payload?.value !== undefined && payload?.value !== null ? payload.value : '';
-    const strVal = String(val);
-    const hasMath = strVal.includes('$') || strVal.includes('\\');
-    return (
-      <g transform={`translate(${x},${y})`}>
-        <foreignObject x="-30" y="5" width="60" height="20" style={{ overflow: 'visible' }}>
-          <div xmlns="http://www.w3.org/1999/xhtml" className="flex items-start justify-center text-[9px] sm:text-[11px] font-semibold text-slate-400 w-full h-full pt-1 normal-nums">
-            {hasMath ? <LatexRenderer text={strVal} forceInline={true} /> : <span>{strVal}</span>}
-          </div>
-        </foreignObject>
-      </g>
-    );
-  };
-
-  const CustomTickY = ({ x, y, payload }) => {
-    const val = payload?.value !== undefined && payload?.value !== null ? payload.value : '';
-    const strVal = String(val);
-    const hasMath = strVal.includes('$') || strVal.includes('\\');
-    return (
-      <g transform={`translate(${x},${y})`}>
-        <foreignObject x="-50" y="-10" width="45" height="20" style={{ overflow: 'visible' }}>
-          <div xmlns="http://www.w3.org/1999/xhtml" className="flex items-center justify-end text-[9px] sm:text-[11px] font-semibold text-slate-400 w-full h-full pr-1 normal-nums">
-            {hasMath ? <LatexRenderer text={strVal} forceInline={true} /> : <span>{strVal}</span>}
-          </div>
-        </foreignObject>
-      </g>
-    );
-  };
-
-  const CustomXAxisLabel = ({ viewBox }) => {
-    const { x = 0, y = 0, width = 0 } = viewBox || {};
-    return (
-      <g>
-        <foreignObject x={x} y={y - 35} width={width} height={30} style={{ overflow: 'visible' }}>
-          <div xmlns="http://www.w3.org/1999/xhtml" className="flex items-end justify-end text-[10px] sm:text-[12px] font-bold text-slate-400 w-full h-full text-right pr-2 pb-1 normal-nums">
-            <LatexRenderer text={xAxisLabel} forceInline={true} />
-          </div>
-        </foreignObject>
-      </g>
-    );
-  };
-
-  const CustomYAxisLabel = ({ viewBox }) => {
-    const { x = 0, y = 0 } = viewBox || {};
-    return (
-      <g>
-        <foreignObject x={10} y={y - 25} width={250} height={20} style={{ overflow: 'visible' }}>
-          <div xmlns="http://www.w3.org/1999/xhtml" className="flex items-center justify-start text-left text-[10px] sm:text-[12px] font-bold text-slate-400 w-full h-full whitespace-nowrap normal-nums">
-            <LatexRenderer text={yAxisLabel} forceInline={true} />
-          </div>
-        </foreignObject>
-      </g>
-    );
-  };
-
   const containerHeightClass = height ? height : (compact ? 'h-[210px] sm:h-[240px]' : 'h-[360px] sm:h-[400px]');
 
   return (
@@ -417,42 +309,16 @@ const ChartRenderer = ({ data: rawData, height, compact = false, hideHeader = fa
       )}
 
       <div className={`w-full ${compact ? 'p-1 sm:p-2' : 'p-2 sm:p-4'} ${containerHeightClass}`}>
-        {/* Recharts Container */}
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={chartData} margin={{ top: compact ? 20 : 30, right: 15, left: 0, bottom: compact ? 5 : 10 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.5} />
-            <XAxis 
-              dataKey="x" 
-              stroke="#64748b" 
-              height={compact ? 22 : 25}
-              tick={<CustomTickX />} 
-              label={<CustomXAxisLabel />} 
-            />
-            <YAxis 
-              stroke="#64748b" 
-              width={compact ? 48 : 55}
-              tick={<CustomTickY />}
-              label={<CustomYAxisLabel />} 
-            />
-            <Tooltip content={<CustomTooltip />} />
-            <Legend verticalAlign="bottom" align="center" content={<CustomLegend />} />
-            
-            {plotLines.map((line, idx) => (
-              <Line 
-                key={idx}
-                type="monotone" 
-                dataKey={line.dataKey} 
-                name={line.name}
-                stroke={line.stroke} 
-                strokeWidth={isMobile || compact ? 1.8 : 2.5}
-                dot={{ r: isMobile || compact ? 1 : 2, strokeWidth: 1, fill: '#0f172a' }}
-                activeDot={{ r: isMobile || compact ? 4 : 6, fill: line.stroke, stroke: '#fff', strokeWidth: 1.5 }}
-                animationDuration={1500}
-                animationEasing="ease-out"
-              />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
+        <React.Suspense fallback={<div className="w-full h-full flex items-center justify-center text-xs text-slate-400">차트 로딩 중...</div>}>
+          <ChartRendererPlot
+            chartData={chartData}
+            plotLines={plotLines}
+            xAxisLabel={xAxisLabel}
+            yAxisLabel={yAxisLabel}
+            compact={compact}
+            isMobile={isMobile}
+          />
+        </React.Suspense>
       </div>
 
       {description && (

@@ -162,7 +162,9 @@ router.get('/random', async (req, res) => {
     const forceNew = req.query.forceNew === 'true' || req.query.force === 'true';
     const assignment = await getActiveLockscreenAssignment(forceNew);
     if (assignment?.question && !assignment?.gradingResult) {
-      prewarmLockscreenQuestion(assignment.question, req).catch(() => {});
+      prewarmLockscreenQuestion(assignment.question, req).catch((err) => {
+        console.warn('[lockscreenRoutes] Prewarm failed:', err?.message || err);
+      });
     }
     return res.json({ 
       success: true, 
@@ -199,7 +201,9 @@ router.post('/active', async (req, res) => {
         userAnswer: userAnswer || '',
         gradingResult: gradingResult || null,
         hint: hint || ''
-      }).catch(() => {});
+      }).catch((err) => {
+        console.warn('[lockscreenRoutes] Cache update failed:', err?.message || err);
+      });
     }
     res.json({ success: true, assignment: updated });
   } catch (err) {
@@ -456,7 +460,9 @@ router.post('/solve', async (req, res) => {
         userAnswer: userAnswer || '',
         gradingResult: gradingResult || null,
         hint: hint || ''
-      }).catch(() => {});
+      }).catch((err) => {
+        console.warn('[lockscreenRoutes] Cache save failed:', err?.message || err);
+      });
     }
 
     // Only if solved AND it matches the currently active assignment, advance to next lockscreen assignment

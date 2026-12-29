@@ -892,7 +892,9 @@ ${formatRequirement ? `[응답 포맷]:\n${formatRequirement}` : ''}`;
                   calcImageMime = nestedRes.headers.get('content-type') || 'image/jpeg';
                   calcImageBase64 = Buffer.from(await nestedRes.arrayBuffer()).toString('base64');
                 }
-              } catch (err) {}
+              } catch (err) {
+                console.warn('[gradingRoutes] Nested calc image fetch failed:', err?.message || err);
+              }
             }
           }
         }
@@ -1328,8 +1330,12 @@ ${getActiveEngineeringStandards()}
                )`,
               [finalTopicId, finalTopicId]
             );
-          } catch (pruneErr) {}
-        } catch (dbErr) {}
+          } catch (pruneErr) {
+            console.warn('[gradingRoutes] Old grading history prune failed:', pruneErr?.message || pruneErr);
+          }
+        } catch (dbErr) {
+          console.warn('[gradingRoutes] Grading history persist failed:', dbErr?.message || dbErr);
+        }
       }
 
       const healedQ = healQuizQuestionObject({

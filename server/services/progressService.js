@@ -78,7 +78,9 @@ export function startBackendProgressTimer(progressId, step, initialMessage, maxP
 
 export function stopBackendProgressTimer(progressId, percentage, message, isSuccess, timer = null) {
   if (timer) {
-    try { clearInterval(timer); } catch (e) {}
+    try { clearInterval(timer); } catch (e) { // anti-lens: ok harmless timer cleanup
+      console.warn('[progressService] clearInterval failed:', e?.message || e);
+    }
   }
   updateProgress(progressId, 2, message, percentage);
 }

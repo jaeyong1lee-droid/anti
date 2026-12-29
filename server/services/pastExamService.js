@@ -155,7 +155,9 @@ export async function getRandomLockscreenExamQuestion() {
       const qId = item?.question?.id || item?.id;
       if (qId) recentIds.add(qId);
     }
-  } catch (e) {}
+  } catch (e) {
+    console.warn('[pastExamService] Recent IDs load failed:', e?.message || e);
+  }
 
   const now = Date.now();
   const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -440,7 +442,9 @@ export async function updateActiveLockscreenAnswer(userAnswer, gradingResult, hi
               userAnswer,
               gradingResult,
               hint
-            }).catch(() => {});
+            }).catch((err) => {
+              console.warn('[pastExamService] Prewarm grading cache write failed:', err?.message || err);
+            });
             return null;
           }
         }
@@ -458,7 +462,9 @@ export async function updateActiveLockscreenAnswer(userAnswer, gradingResult, hi
             userAnswer: assignment.userAnswer,
             gradingResult: assignment.gradingResult,
             hint: assignment.hint
-          }).catch(() => {});
+          }).catch((err) => {
+            console.warn('[pastExamService] Assignment cache write failed:', err?.message || err);
+          });
         }
 
         return assignment;

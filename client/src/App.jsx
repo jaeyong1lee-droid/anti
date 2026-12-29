@@ -11,11 +11,9 @@ import { TableQuiz } from './components/TableQuiz';
 import { AcronymQuiz } from './components/AcronymQuiz';
 import { ReadOnlyTable } from './components/ReadOnlyTable';
 import { PopoutWindow } from './components/PopoutWindow';
-import { InteractiveQuizModal } from './components/InteractiveQuizModal';
 import SvgZoomModal from './components/SvgZoomModal';
 import ChartRenderer from './components/ChartRenderer';
 import DiagramSvgRenderer from './components/DiagramSvgRenderer';
-import TopicSlidePlugin from './components/TopicSlidePlugin';
 import { handleOpenHtmlAnswerPopup, getSelectionTextWithLatex, getTableScoreColorTheme, stripHtmlTagsFromRawData, isOverviewReview, isHeavyHtml, getAnswerValue, getGradingResult, getCorrectAnswerForInput, getCanonicalModelAnswer } from './utils/renderingHelpers';
 import { parseChartJson } from './utils/parseChartJson';
 import { Brain, UploadCloud, CheckCircle, Calendar, List, Activity, FileText, FileCode, Sparkles, PlusCircle, RefreshCw, RotateCcw, Trash2, Clock, ChevronDown, ChevronUp, ChevronRight, Award, BookOpen, Sigma, Layers, Info, Check, MessageSquare, Send, Save, Edit2, Search, X, Paperclip, Copy, ThumbsUp, HelpCircle, Sliders, Image, Lock, Unlock, Lightbulb, Cpu, Type, ChevronLeft, ArrowUp, ArrowDown, Presentation } from 'lucide-react';
@@ -66,6 +64,10 @@ const localStorage = safeLocalStorage;
 const sessionStorage = safeSessionStorage;
 
 // ── Lazy-loaded heavy components (excluded from initial bundle) ──
+const InteractiveQuizModal = React.lazy(() =>
+  import('./components/InteractiveQuizModal').then(m => ({ default: m.InteractiveQuizModal }))
+);
+const TopicSlidePlugin = React.lazy(() => import('./components/TopicSlidePlugin'));
 const FloatingCalculator = React.lazy(() =>
   import('./components/ScientificCalculator').then(m => ({ default: m.FloatingCalculator }))
 );
@@ -24161,26 +24163,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
             initHeight={920}
             storageKey={`anti_quiz_popout_${quizPopupType}`}
           >
-            <InteractiveQuizModal
-              item={quizPopupItem}
-              type={quizPopupType}
-              itemList={
-                quizPopupType === 'table' ? formulaTables :
-                quizPopupType === 'acronym' ? formulaAcronyms :
-                quizPopupType === 'overview' ? formulaOverviews : []
-              }
-              onSelectNextItem={(newItem) => setQuizPopupItem(newItem)}
-              formulaTables={formulaTables}
-              onClose={() => {
-                setQuizPopupItem(null);
-                setQuizPopupType(null);
-              }}
-              katexLoaded={katexLoaded}
-            />
-          </PopoutWindow>
-        ) : (
-          <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 bg-black/80 backdrop-blur-md">
-            <div className="relative w-full max-w-4xl h-[92vh] bg-slate-950 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden">
+            <React.Suspense fallback={<div className="flex items-center justify-center h-full text-xs text-slate-400">퀴즈 모달 로딩 중...</div>}>
               <InteractiveQuizModal
                 item={quizPopupItem}
                 type={quizPopupType}
@@ -24197,6 +24180,29 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                 }}
                 katexLoaded={katexLoaded}
               />
+            </React.Suspense>
+          </PopoutWindow>
+        ) : (
+          <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 bg-black/80 backdrop-blur-md">
+            <div className="relative w-full max-w-4xl h-[92vh] bg-slate-950 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden">
+              <React.Suspense fallback={<div className="flex items-center justify-center h-full text-xs text-slate-400">퀴즈 모달 로딩 중...</div>}>
+                <InteractiveQuizModal
+                  item={quizPopupItem}
+                  type={quizPopupType}
+                  itemList={
+                    quizPopupType === 'table' ? formulaTables :
+                    quizPopupType === 'acronym' ? formulaAcronyms :
+                    quizPopupType === 'overview' ? formulaOverviews : []
+                  }
+                  onSelectNextItem={(newItem) => setQuizPopupItem(newItem)}
+                  formulaTables={formulaTables}
+                  onClose={() => {
+                    setQuizPopupItem(null);
+                    setQuizPopupType(null);
+                  }}
+                  katexLoaded={katexLoaded}
+                />
+              </React.Suspense>
             </div>
           </div>
         )
@@ -24210,26 +24216,30 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
       )}
 
       {/* 📊 Topic Slide Deck (NotebookLM PPT) Modal */}
-      <TopicSlidePlugin
-        isOpen={showTopicSlideModal}
-        topicId={topicSlideModalId}
-        topicTitle={topicSlideModalTitle}
-        onClose={() => setShowTopicSlideModal(false)}
-        apiBase={API_BASE}
-        isGenerating={!!generatingSlideTopicIds[String(topicSlideModalId)] || !!generatingSlideTopicIds[String(topicSlideModalTitle)]}
-        onStartSlideGeneration={handleStartSlideGeneration}
-        slideRefreshTick={slideRefreshTick}
-        showNotification={showNotification}
-        onOpenTutor={() => {
-          setIsRealTimeTutorOpen(true);
-          setTimeout(() => {
-            if (realTimeChatBodyRef.current) {
-              realTimeChatBodyRef.current.scrollTop = realTimeChatBodyRef.current.scrollHeight;
-            }
-            realTimeTutorInputRef.current?.focus();
-          }, 100);
-        }}
-      />
+      {showTopicSlideModal && (
+        <React.Suspense fallback={null}>
+          <TopicSlidePlugin
+            isOpen={showTopicSlideModal}
+            topicId={topicSlideModalId}
+            topicTitle={topicSlideModalTitle}
+            onClose={() => setShowTopicSlideModal(false)}
+            apiBase={API_BASE}
+            isGenerating={!!generatingSlideTopicIds[String(topicSlideModalId)] || !!generatingSlideTopicIds[String(topicSlideModalTitle)]}
+            onStartSlideGeneration={handleStartSlideGeneration}
+            slideRefreshTick={slideRefreshTick}
+            showNotification={showNotification}
+            onOpenTutor={() => {
+              setIsRealTimeTutorOpen(true);
+              setTimeout(() => {
+                if (realTimeChatBodyRef.current) {
+                  realTimeChatBodyRef.current.scrollTop = realTimeChatBodyRef.current.scrollHeight;
+                }
+                realTimeTutorInputRef.current?.focus();
+              }, 100);
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {/* Custom Overview Prompt Modal */}
       {showOverviewPromptModal && (

@@ -326,7 +326,9 @@ export async function generateCalcTopicQuiz(
             calcImageBase64 = Buffer.from(await nestedRes.arrayBuffer()).toString('base64');
             console.log(`[CalcPlugin] Fetched nested img src (${calcImageMime}) from HTML`);
           }
-        } catch (err) {}
+        } catch (err) {
+          console.warn('[CalcPlugin] Nested img fetch failed:', err?.message || err);
+        }
       }
     }
   }
