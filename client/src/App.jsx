@@ -5703,6 +5703,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
   const hasOpenedCalcRef = useRef(false);
   const hasOpenedMemorizationRef = useRef(false);
   const pendingMemoSelectIdRef = useRef(null);
+  const memoMountedRef = useRef(false);
 
   const quizScrollSaverRef = useRef(null);
   if (!quizScrollSaverRef.current) {
@@ -13805,6 +13806,7 @@ const handleOpenAnswerSheet = async () => {
 
   useEffect(() => {
     const bufferSelectId = (e) => {
+      if (memoMountedRef.current) return;
       const id = e?.detail?.id;
       if (!id) return;
       const sid = String(id);
@@ -17058,6 +17060,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
               onClose={handleCloseFloatingMemorization}
               focusedQuestion={isFloatingMemoOpen ? focusedQuestion : null}
               pendingMemoSelectIdRef={pendingMemoSelectIdRef}
+              memoMountedRef={memoMountedRef}
           formulaTables={formulaTables}
           setFormulaTables={setFormulaTables}
           loadingFormulaTables={loadingFormulaTables}

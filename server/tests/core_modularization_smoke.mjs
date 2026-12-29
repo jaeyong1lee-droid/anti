@@ -1415,12 +1415,13 @@ async function verifyPhase2Modularization() {
   assert.equal(canMutateStandards({ hasLoaded: true, loadedUrl: null, targetUrl: '/api/a' }), false);
   assert.equal(canMutateStandards({ hasLoaded: true, loadedUrl: '/api/a', targetUrl: '/api/a' }), true);
   const appSrc = fs.readFileSync(path.resolve(serverDir, '..', 'client', 'src', 'App.jsx'), 'utf8');
-  const midIdx = appSrc.indexOf('<MidConfirmModals');
-  assert.ok(midIdx > 0, 'MidConfirmModals mount site not found in App.jsx');
-  const midGuardWindow = appSrc.slice(Math.max(0, midIdx - 900), midIdx);
+  const midCondMatch = appSrc.match(/\{\(([^}]*?showHintModal[^}]*?)\)\s*&&\s*\(\s*<ChunkErrorBoundary[\s\S]{0,600}?<MidConfirmModals/);
+  assert.ok(midCondMatch, 'MidConfirmModals outer mount condition not found in App.jsx');
+  const midCondExpr = midCondMatch[1];
   for (const mgr of ['engineeringStandardsMgr', 'gradingStandardsMgr', 'generationStandardsMgr', 'lockscreenStandardsMgr', 'otherStandardsMgr', 'topicInstructionsMgr']) {
-    assert.ok(midGuardWindow.includes(mgr), `App.jsx MidConfirmModals mount guard missing ${mgr}`);
+    assert.ok(midCondExpr.includes(mgr), `App.jsx MidConfirmModals mount condition missing ${mgr}`);
   }
+  assert.ok(/\.some\(\s*m\s*=>\s*m\.showManage\s*\|\|\s*m\.showEdit\s*\)/.test(midCondExpr), 'App.jsx MidConfirmModals mount condition must check showManage || showEdit');
 }
 
 main().catch((err) => {

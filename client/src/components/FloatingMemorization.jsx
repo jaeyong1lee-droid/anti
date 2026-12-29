@@ -768,6 +768,7 @@ export const FloatingMemorization = React.memo(function FloatingMemorization({
   onClose,
   focusedQuestion,
   pendingMemoSelectIdRef,
+  memoMountedRef,
   // Lock state props
   lockedTableIds = {},
   setLockedTableIds,
@@ -843,6 +844,11 @@ export const FloatingMemorization = React.memo(function FloatingMemorization({
 
   const isVisibleRef = useRef(isVisible);
   isVisibleRef.current = isVisible;
+
+  useEffect(() => {
+    if (memoMountedRef) memoMountedRef.current = true;
+    return () => { if (memoMountedRef) memoMountedRef.current = false; };
+  }, [memoMountedRef]);
 
   const findTabForId = (id) => {
     if (!id) return null;
