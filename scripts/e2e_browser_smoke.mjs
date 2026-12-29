@@ -96,9 +96,9 @@ function createMockServer() {
   const today = getKstIsoDate();
   const state = {
     topics: [
-      { id: 1, title: '토질역학 압밀 침하', category: '일반', created_at: today, schedules: [{ id: 101, round: 1, review_date: today, status: 'pending' }] },
-      { id: 2, title: '기초공학 말뚝 지지력', category: '계산', created_at: today, schedules: [{ id: 102, round: 1, review_date: today, status: 'completed' }] },
-      { id: 3, title: '사면안정 해석 기법', category: '일반', created_at: today, schedules: [{ id: 103, round: 1, review_date: today, status: 'pending' }] },
+      { id: 1, title: '토질역학 압밀 침하', category: '일반', created_at: today, schedules: [{ id: 101, review_round: 1, planned_date: today, status: 'pending' }] },
+      { id: 2, title: '기초공학 말뚝 지지력', category: '계산', created_at: today, schedules: [{ id: 102, review_round: 1, planned_date: today, status: 'completed' }] },
+      { id: 3, title: '사면안정 해석 기법', category: '일반', created_at: today, schedules: [{ id: 103, review_round: 1, planned_date: today, status: 'pending' }] },
     ],
     engineeringStandards: [
       { id: 'eng_1', title: '유효응력 기본 기준', content: '총응력에서 간극수압을 뺀 값을 유효응력으로 정의한다.' },
@@ -156,8 +156,8 @@ function createMockServer() {
               schedule_id: 101,
               topic_id: 1,
               title: '토질역학 압밀 침하',
-              round: 1,
-              review_date: today,
+              review_round: 1,
+              planned_date: today,
               status: 'pending',
               category: '일반',
             },
@@ -185,7 +185,7 @@ function createMockServer() {
 
       // Formula / memorization sessions
       if (method === 'GET' && pathname === '/api/session/last-active-review') {
-        return sendJson(200, { success: true, data: null });
+        return sendJson(200, { success: true, lastActive: null });
       }
       if (method === 'GET' && pathname === '/api/session/mixed-completed') {
         return sendJson(200, { success: true, data: { completedDates: [] } });
@@ -238,7 +238,8 @@ function createMockServer() {
             }
           }
           state.reviewSession = merged;
-          state.reviewPostLog.push({ savedQuizScroll: merged.savedQuizScroll ?? body.savedQuizScroll ?? 0, keys: Object.keys(incoming) });
+          const incomingScroll = Object.prototype.hasOwnProperty.call(incoming, 'savedQuizScroll') ? incoming.savedQuizScroll : body.savedQuizScroll;
+          state.reviewPostLog.push({ savedQuizScroll: incomingScroll, keys: Object.keys(incoming) });
           return sendJson(200, { success: true, data: state.reviewSession });
         }
       }
@@ -376,6 +377,9 @@ async function launchBrowser(browserBin, userDataDir) {
       '--disable-gpu',
       '--no-first-run',
       '--no-default-browser-check',
+      '--disable-background-networking',
+      '--disable-component-update',
+      '--disable-sync',
       '--remote-debugging-port=0',
       '--window-size=1440,900',
       `--user-data-dir=${userDataDir}`,
@@ -384,54 +388,72 @@ async function launchBrowser(browserBin, userDataDir) {
     { stdio: ['ignore', 'pipe', 'pipe'] }
   );
 
-  const wsUrl = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Timed out waiting for Chrome DevTools WS endpoint')), 15000);
-    let stderrBuf = '';
-    proc.stderr.on('data', (chunk) => {
-      stderrBuf += chunk.toString();
-      const match = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (match) {
+  try {
+    const wsUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for Chrome DevTools WS endpoint')), 15000);
+      let stderrBuf = '';
+      proc.stderr.on('data', (chunk) => {
+        stderrBuf += chunk.toString();
+        const match = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (match) {
+          clearTimeout(timer);
+          resolve(match[1]);
+        }
+      });
+      proc.on('exit', (code) => {
         clearTimeout(timer);
-        resolve(match[1]);
-      }
+        reject(new Error(`Browser exited early with code ${code}: ${stderrBuf.slice(-300)}`));
+      });
     });
-    proc.on('exit', (code) => {
-      clearTimeout(timer);
-      reject(new Error(`Browser exited early with code ${code}: ${stderrBuf.slice(-300)}`));
-    });
-  });
 
-  // Get first page target WS URL
-  const port = new URL(wsUrl).port;
-  const targetsRes = await fetch(`http://127.0.0.1:${port}/json/list`);
-  const targets = await targetsRes.json();
-  const pageTarget = targets.find((t) => t.type === 'page');
-  if (!pageTarget) throw new Error('No CDP page target found');
-  return { proc, browserWsUrl: wsUrl, pageWsUrl: pageTarget.webSocketDebuggerUrl };
+    // Get first page target WS URL
+    const port = new URL(wsUrl).port;
+    const targetsRes = await fetch(`http://127.0.0.1:${port}/json/list`);
+    const targets = await targetsRes.json();
+    const pageTarget = targets.find((t) => t.type === 'page');
+    if (!pageTarget) throw new Error('No CDP page target found');
+    return { proc, browserWsUrl: wsUrl, pageWsUrl: pageTarget.webSocketDebuggerUrl };
+  } catch (err) {
+    if (proc.exitCode === null) {
+      if (process.platform === 'win32') {
+        try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* ignore */ }
+      } else {
+        try { proc.kill('SIGKILL'); } catch { /* ignore */ }
+      }
+    }
+    throw err;
+  }
 }
 
 async function cleanupBrowser(proc, browserWsUrl, userDataDir) {
-  try {
-    const bc = new CdpClient(browserWsUrl);
-    await bc.open();
-    await bc.send('Browser.close').catch(() => {});
-    bc.close();
-  } catch { /* fallback below */ }
-  await new Promise((r) => setTimeout(r, 300));
-  if (proc.exitCode === null) {
+  if (browserWsUrl) {
+    try {
+      const bc = new CdpClient(browserWsUrl);
+      await bc.open();
+      await bc.send('Browser.close').catch(() => {});
+      bc.close();
+    } catch { /* fallback below */ }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  if (proc && proc.exitCode === null) {
     if (process.platform === 'win32') {
       try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* ignore */ }
     } else {
       try { proc.kill('SIGKILL'); } catch { /* ignore */ }
     }
   }
-  for (let i = 0; i < 5; i++) {
-    try {
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-      break;
-    } catch {
-      await new Promise((r) => setTimeout(r, 200));
+  if (userDataDir) {
+    let removed = false;
+    for (let i = 0; i < 5; i++) {
+      try {
+        fs.rmSync(userDataDir, { recursive: true, force: true });
+        removed = true;
+        break;
+      } catch {
+        await new Promise((r) => setTimeout(r, 200));
+      }
     }
+    if (!removed) console.warn(`[WARN] Could not remove temp browser profile dir: ${userDataDir}`);
   }
 }
 
@@ -460,6 +482,7 @@ async function run() {
   const pageErrors = [];
   const consoleErrors = [];
   const networkErrors = [];
+  const forbiddenLocalRequests = [];
   const dialogs = [];
   let allowGrading500Errors = false;
 
@@ -475,13 +498,23 @@ async function run() {
     await page.send('Log.enable');
     await page.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
 
-    // Intercept non-loopback CDN requests offline with 200 empty body so tests never touch network or log errors
+    // Intercept non-loopback CDN requests offline with 200 empty body; block & record any other loopback port
     page.on('Fetch.requestPaused', async (params) => {
       const url = params.request?.url || '';
-      const isLocal = url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost') || url.startsWith('data:') || url.startsWith('blob:');
-      if (isLocal) {
+      const isInline = url.startsWith('data:') || url.startsWith('blob:');
+      let sameOrigin = false;
+      let otherLoopback = false;
+      if (!isInline) {
+        try {
+          const u = new URL(url);
+          sameOrigin = u.origin === baseUrl;
+          otherLoopback = !sameOrigin && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+        } catch { /* treat unparseable as external */ }
+      }
+      if (isInline || sameOrigin) {
         await page.send('Fetch.continueRequest', { requestId: params.requestId }).catch(() => {});
       } else {
+        if (otherLoopback) forbiddenLocalRequests.push(url);
         await page.send('Fetch.fulfillRequest', {
           requestId: params.requestId,
           responseCode: 200,
@@ -590,6 +623,15 @@ async function run() {
 
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+    const waitForNode = async (label, pred, timeoutMs = 10000) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        if (await pred()) return;
+        await sleep(50);
+      }
+      throw new Error(`Timeout waiting for: ${label}`);
+    };
+
     // Set desktop viewport
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: `${baseUrl}/` });
@@ -600,11 +642,13 @@ async function run() {
       document.body.innerText.includes('오늘 복습 대상 토픽') &&
       document.body.innerText.includes('토질역학 압밀 침하')
     `);
+    assert.equal(await evalJs(`document.body.innerText.includes('/*')`), false, 'Stray JSX comment text leaked into Dashboard DOM');
     console.log('[PASS] E2E-1: Cold boot & initial dashboard render');
 
     // E2E-2: Dashboard -> AllTopicsView lazy switch + search
     await clickVisibleByText('button', '복습토픽');
     await waitFor('lazy AllTopicsView rows (3)', `document.querySelectorAll('table tbody tr').length === 3`);
+    assert.equal(await evalJs(`document.body.innerText.includes('/*')`), false, 'Stray JSX comment text leaked into AllTopics DOM');
     await setReactField('input[placeholder="토픽 제목 또는 키워드 검색..."]', '말뚝', false);
     await clickVisibleByText('button', '검색');
     await waitFor('filtered AllTopicsView row (1)', `
@@ -623,6 +667,11 @@ async function run() {
     await clickVisibleByText('button', '기준 저장 💾');
     await waitFor('new standard persisted & rendered', `document.body.innerText.includes('E2E 테스트 공학 기준')`);
     assert.equal(state.engineeringPostCount, 1, 'Expected exactly 1 POST /api/engineering-standards');
+    assert.ok(
+      state.lastEngineeringPost?.standards?.some((s) => s.id === 'eng_1') &&
+      state.lastEngineeringPost?.standards?.some((s) => s.title === 'E2E 테스트 공학 기준'),
+      'POST /api/engineering-standards must preserve existing eng_1 and include the new item'
+    );
     await clickVisibleByText('button', '닫기');
     await waitFor('engineering modal closed', `!document.body.innerText.includes('공학 기준 통합 관리')`);
     console.log('[PASS] E2E-3: StandardsManagerModal (기준) open, add, save, close');
@@ -634,9 +683,12 @@ async function run() {
     await waitFor('grading error retry UI', `document.body.innerText.includes('다시 불러오기')`);
     const addDisabled = await evalJs(`(() => {
       const btn = Array.from(document.querySelectorAll('button')).find(b => (b.innerText || '').includes('신규 채점 기준 추가'));
-      return btn ? btn.disabled : null;
+      if (!btn) return null;
+      btn.click();
+      return btn.disabled;
     })()`);
     assert.equal(addDisabled, true, 'Add button must be disabled when grading standards load fails');
+    await sleep(100);
     assert.equal(state.gradingPostCount, 0, 'Must never POST grading standards on failed load');
     state.gradingStandardsForce500 = false;
     await clickVisibleByText('button', '다시 불러오기');
@@ -679,11 +731,10 @@ async function run() {
     await sleep(480); // > 350ms debounced localStorage scroll saver
     const postCountBefore = state.reviewPostLog.length;
     await clickVisibleByText('button[title="오늘의 복습"]', '오늘의 복습');
-    await waitFor('POST /api/session/review received', `true`);
-    await sleep(250);
-    assert.ok(state.reviewPostLog.length > postCountBefore, 'Expected forceSaveActiveSessions POST /api/session/review');
+    await waitForNode('POST /api/session/review received', () => state.reviewPostLog.length > postCountBefore);
     const savedScrollSent = state.reviewPostLog[state.reviewPostLog.length - 1].savedQuizScroll;
-    assert.ok(savedScrollSent >= 200, `Expected savedQuizScroll >= 200, got ${savedScrollSent}`);
+    assert.ok(savedScrollSent >= 200, `Expected incoming savedQuizScroll >= 200, got ${savedScrollSent}`);
+    await waitFor('dashboard restored after ReviewModal exit', `!document.body.innerText.includes('[복습 문제 1]') && document.body.innerText.includes('토질역학 압밀 침하')`);
 
     // Re-open same review and verify scroll restoration
     await evalJs(`(() => {
@@ -763,6 +814,7 @@ async function run() {
     console.log('[PASS] E2E-7: FloatingMemorization select-id priority & lazy LockscreenOverlays open/close');
 
     // Final error hygiene assertions
+    assert.deepEqual(forbiddenLocalRequests, [], `Forbidden non-test loopback requests detected: ${forbiddenLocalRequests.join(', ')}`);
     assert.deepEqual(state.unmatchedApiCalls, [], `Unmocked API calls detected: ${state.unmatchedApiCalls.join(', ')}`);
     assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join(' | ')}`);
     assert.deepEqual(consoleErrors, [], `Unexpected console errors: ${consoleErrors.join(' | ')}`);
@@ -770,9 +822,7 @@ async function run() {
     console.log('[PASS] ALL 7 REAL-BROWSER E2E SCENARIOS PASSED (0 page errors, 0 console errors, 0 unmatched APIs)');
   } finally {
     page?.close();
-    if (browserProc && browserWsUrl) {
-      await cleanupBrowser(browserProc, browserWsUrl, userDataDir);
-    }
+    await cleanupBrowser(browserProc, browserWsUrl, userDataDir);
     server.close();
   }
 }

@@ -42,7 +42,7 @@ export function DashboardView({
 }) {
   return (
     <>
-          /* DASHBOARD VIEW (Two Column) */
+          {/* DASHBOARD VIEW (Two Column) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch lg:h-[calc(100vh-325px)] lg:overflow-hidden">
             
             {/* LEFT: Today's review items list */}

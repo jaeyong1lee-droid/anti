@@ -11129,12 +11129,10 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
           <DashboardStatsBanner
             allTopics={allTopics}
             handleOpenLastActiveReview={handleOpenLastActiveReview}
-            isDesktop={isDesktop}
             lastActiveReview={lastActiveReview}
             loadingReviews={loadingReviews}
             overallProgressPercent={overallProgressPercent}
             todayReviews={todayReviews}
-            viewMode={viewMode}
           />
         )}
 

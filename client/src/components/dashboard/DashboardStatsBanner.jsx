@@ -4,17 +4,13 @@ import React from 'react';
 export function DashboardStatsBanner({
   allTopics,
   handleOpenLastActiveReview,
-  isDesktop,
   lastActiveReview,
   loadingReviews,
   overallProgressPercent,
-  todayReviews,
-  viewMode
+  todayReviews
 }) {
   return (
-    <>
-            {(isDesktop || viewMode !== 'all_topics') && (
-              <section className="grid grid-cols-1 md:grid-cols-4 gap-5 mb-8">
+    <section className="grid grid-cols-1 md:grid-cols-4 gap-5 mb-8">
             <div className="glass-panel rounded-2xl p-5 border border-slate-800 flex items-center gap-4 glow-purple">
               <div className="p-3 bg-violet-950/60 text-violet-400 rounded-xl">
                 <Clock size={24} />
@@ -69,8 +65,6 @@ export function DashboardStatsBanner({
                <p className="text-[10px] text-slate-500 mt-2">각 토픽의 1일, 4일, 7일, 14일, 35일, 60일 복습 달성률</p>
             </div>
           </section>
-        )}
-    </>
   );
 }
 
