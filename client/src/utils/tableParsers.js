@@ -96,7 +96,7 @@ export const rebuildTableHtml = (headers, rows) => {
   return html;
 };
 
-export const parseOverviewContent = (content) => {
+export const parseOverviewContent = (content, { fallbackToDefinition = true } = {}) => {
   const result = { definition: '', mechanism: '', comparison: '', significance: '', intuitive: '' };
   if (!content) return result;
 
@@ -176,7 +176,7 @@ export const parseOverviewContent = (content) => {
     }
   }
 
-  if (!result.definition && !result.mechanism && !result.comparison && !result.significance && !result.intuitive && content) {
+  if (fallbackToDefinition && !result.definition && !result.mechanism && !result.comparison && !result.significance && !result.intuitive && content) {
     result.definition = typeof content === 'string' ? content.trim() : String(content).trim();
   }
 

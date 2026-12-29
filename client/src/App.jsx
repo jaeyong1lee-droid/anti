@@ -14,7 +14,6 @@ import { DEFAULT_STAGE_MODELS, getModelDisplayName, sanitizeSelectableModel, get
 import { parseHtmlTable, rebuildTableHtml, parseOverviewContent, parseAcronymContent, parseMarkdownTable } from './utils/tableParsers';
 import { isFlowchartQuestion } from './utils/flowchartPredicates';
 import { DraggableFloatingButton } from './components/DraggableFloatingButton';
-import { LockscreenOverlays } from './components/LockscreenOverlays';
 import { useStandardsManager, STANDARDS_SPECS } from './hooks/useStandardsManager';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 
@@ -34,6 +33,8 @@ const AiControlModals = React.lazy(() => import('./components/AiControlModals').
 const StandardsManagerModal = React.lazy(() => import('./components/StandardsManagerModal').then(m => ({ default: m.StandardsManagerModal })));
 const SvgZoomModal = React.lazy(() => import('./components/SvgZoomModal'));
 const FULL_SCREEN_FALLBACK = <div className="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center text-xs font-bold text-slate-400">로딩 중...</div>;
+const LOCKSCREEN_FALLBACK = <div className="fixed inset-0 z-[9999999] bg-slate-950 flex items-center justify-center text-xs font-bold text-slate-400">로딩 중...</div>;
+const LockscreenOverlays = React.lazy(() => import('./components/LockscreenOverlays').then(m => ({ default: m.LockscreenOverlays })));
 const FormulaExamModal = React.lazy(() => import('./components/formula/FormulaExamModal').then(m => ({ default: m.FormulaExamModal })));
 const ReviewModal = React.lazy(() => import('./components/study/ReviewModal').then(m => ({ default: m.ReviewModal })));
 const ComprehensiveExamModal = React.lazy(() => import('./components/study/ComprehensiveExamModal').then(m => ({ default: m.ComprehensiveExamModal })));
@@ -14689,59 +14690,73 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
   return (
     <div className="min-h-screen bg-slateCustom-950 pb-16 flex flex-col justify-start w-full max-w-full overflow-x-hidden">
 
-      <LockscreenOverlays
-        cleanSuggestedModelAnswer={cleanSuggestedModelAnswer}
-        fetchLockscreenPool={fetchLockscreenPool}
-        fetchLockscreenQuestion={fetchLockscreenQuestion}
-        generatingSlideTopicIds={generatingSlideTopicIds}
-        getLockscreenAnswersMap={getLockscreenAnswersMap}
-        getLockscreenQuestionKey={getLockscreenQuestionKey}
-        handleGradeLockscreenAnswer={handleGradeLockscreenAnswer}
-        handleNextLockscreenQuestion={handleNextLockscreenQuestion}
-        handleOpenLockscreenHint={handleOpenLockscreenHint}
-        handleOpenQuestionPreview={handleOpenQuestionPreview}
-        handleOpenTopicSlides={handleOpenTopicSlides}
-        handlePrevLockscreenQuestion={handlePrevLockscreenQuestion}
-        handleSelectRecentQuestion={handleSelectRecentQuestion}
-        handleUnlockLockscreen={handleUnlockLockscreen}
-        hasLockscreenSlide={hasLockscreenSlide}
-        isLoadingPool={isLoadingPool}
-        isLockscreenPoolModalOpen={isLockscreenPoolModalOpen}
-        katexLoaded={katexLoaded}
-        lockscreenGradingLoading={lockscreenGradingLoading}
-        lockscreenGradingResult={lockscreenGradingResult}
-        lockscreenHint={lockscreenHint}
-        lockscreenHintLoading={lockscreenHintLoading}
-        lockscreenHistory={lockscreenHistory}
-        lockscreenHistoryIndex={lockscreenHistoryIndex}
-        lockscreenLoading={lockscreenLoading}
-        lockscreenPool={lockscreenPool}
-        lockscreenQuestion={lockscreenQuestion}
-        lockscreenScrollRef={lockscreenScrollRef}
-        lockscreenUserAnswer={lockscreenUserAnswer}
-        realTimeTutorInputRef={realTimeTutorInputRef}
-        requestOpenRealTimeTutor={requestOpenRealTimeTutor}
-        recentLockscreenDropdownRef={recentLockscreenDropdownRef}
-        recentLockscreenQuestions={recentLockscreenQuestions}
-        renderCardTutorChat={renderCardTutorChat}
-        resolveTopicInfo={resolveTopicInfo}
-        saveLockscreenAnswerForQuestion={saveLockscreenAnswerForQuestion}
-        selectedPoolQuestion={selectedPoolQuestion}
-        setIsLockscreenPoolModalOpen={setIsLockscreenPoolModalOpen}
-        setIsRealTimeTutorOpen={setIsRealTimeTutorOpen}
-        setLockscreenGradingResult={setLockscreenGradingResult}
-        setLockscreenHint={setLockscreenHint}
-        setLockscreenLoading={setLockscreenLoading}
-        setLockscreenUserAnswer={setLockscreenUserAnswer}
-        setSelectedPoolQuestion={setSelectedPoolQuestion}
-        setShowLockscreenHint={setShowLockscreenHint}
-        setShowLockscreenQuiz={setShowLockscreenQuiz}
-        setShowRecentLockscreenDropdown={setShowRecentLockscreenDropdown}
-        showLockscreenHint={showLockscreenHint}
-        showLockscreenQuiz={showLockscreenQuiz}
-        showLockscreenQuizRef={showLockscreenQuizRef}
-        showRecentLockscreenDropdown={showRecentLockscreenDropdown}
-      />
+      {(showLockscreenQuiz || isLockscreenPoolModalOpen || selectedPoolQuestion) && (
+        <ChunkErrorBoundary
+          fullScreen={Boolean(showLockscreenQuiz)}
+          onClose={() => {
+            setShowLockscreenQuiz(false);
+            showLockscreenQuizRef.current = false;
+            setIsLockscreenPoolModalOpen(false);
+            setSelectedPoolQuestion(null);
+          }}
+        >
+          <React.Suspense fallback={showLockscreenQuiz ? LOCKSCREEN_FALLBACK : null}>
+            <LockscreenOverlays
+              cleanSuggestedModelAnswer={cleanSuggestedModelAnswer}
+              fetchLockscreenPool={fetchLockscreenPool}
+              fetchLockscreenQuestion={fetchLockscreenQuestion}
+              generatingSlideTopicIds={generatingSlideTopicIds}
+              getLockscreenAnswersMap={getLockscreenAnswersMap}
+              getLockscreenQuestionKey={getLockscreenQuestionKey}
+              handleGradeLockscreenAnswer={handleGradeLockscreenAnswer}
+              handleNextLockscreenQuestion={handleNextLockscreenQuestion}
+              handleOpenLockscreenHint={handleOpenLockscreenHint}
+              handleOpenQuestionPreview={handleOpenQuestionPreview}
+              handleOpenTopicSlides={handleOpenTopicSlides}
+              handlePrevLockscreenQuestion={handlePrevLockscreenQuestion}
+              handleSelectRecentQuestion={handleSelectRecentQuestion}
+              handleUnlockLockscreen={handleUnlockLockscreen}
+              hasLockscreenSlide={hasLockscreenSlide}
+              isLoadingPool={isLoadingPool}
+              isLockscreenPoolModalOpen={isLockscreenPoolModalOpen}
+              katexLoaded={katexLoaded}
+              lockscreenGradingLoading={lockscreenGradingLoading}
+              lockscreenGradingResult={lockscreenGradingResult}
+              lockscreenHint={lockscreenHint}
+              lockscreenHintLoading={lockscreenHintLoading}
+              lockscreenHistory={lockscreenHistory}
+              lockscreenHistoryIndex={lockscreenHistoryIndex}
+              lockscreenLoading={lockscreenLoading}
+              lockscreenPool={lockscreenPool}
+              lockscreenQuestion={lockscreenQuestion}
+              lockscreenScrollRef={lockscreenScrollRef}
+              lockscreenUserAnswer={lockscreenUserAnswer}
+              realTimeTutorInputRef={realTimeTutorInputRef}
+              requestOpenRealTimeTutor={requestOpenRealTimeTutor}
+              recentLockscreenDropdownRef={recentLockscreenDropdownRef}
+              recentLockscreenQuestions={recentLockscreenQuestions}
+              renderCardTutorChat={renderCardTutorChat}
+              resolveTopicInfo={resolveTopicInfo}
+              saveLockscreenAnswerForQuestion={saveLockscreenAnswerForQuestion}
+              selectedPoolQuestion={selectedPoolQuestion}
+              setIsLockscreenPoolModalOpen={setIsLockscreenPoolModalOpen}
+              setIsRealTimeTutorOpen={setIsRealTimeTutorOpen}
+              setLockscreenGradingResult={setLockscreenGradingResult}
+              setLockscreenHint={setLockscreenHint}
+              setLockscreenLoading={setLockscreenLoading}
+              setLockscreenUserAnswer={setLockscreenUserAnswer}
+              setSelectedPoolQuestion={setSelectedPoolQuestion}
+              setShowLockscreenHint={setShowLockscreenHint}
+              setShowLockscreenQuiz={setShowLockscreenQuiz}
+              setShowRecentLockscreenDropdown={setShowRecentLockscreenDropdown}
+              showLockscreenHint={showLockscreenHint}
+              showLockscreenQuiz={showLockscreenQuiz}
+              showLockscreenQuizRef={showLockscreenQuizRef}
+              showRecentLockscreenDropdown={showRecentLockscreenDropdown}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
+      )}
       {/* Mobile Mock Status Bar on Main Page */}
       
       {/* Toast Notification */}

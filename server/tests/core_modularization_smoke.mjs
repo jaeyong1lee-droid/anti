@@ -1247,7 +1247,7 @@ async function verifyPhase2Modularization() {
     await import(pathToFileURL(path.join(serverDir, 'utils', 'tableOverviewParser.js')).href);
   const { parseMarkdownTable: clientParseMd, parseOverviewContent: clientParseOverview, stripKnownHtmlTags: clientStripHtml } =
     await import(pathToFileURL(path.resolve(serverDir, '..', 'client', 'src', 'utils', 'tableParsers.js')).href);
-  const { canMutateStandards } =
+  const { canMutateStandards, resolvePostMutationSync } =
     await import(pathToFileURL(path.resolve(serverDir, '..', 'client', 'src', 'utils', 'standardsGuard.js')).href);
 
   // Case 1: Liquefaction overview
@@ -1422,6 +1422,28 @@ async function verifyPhase2Modularization() {
     assert.ok(midCondExpr.includes(mgr), `App.jsx MidConfirmModals mount condition missing ${mgr}`);
   }
   assert.ok(/\.some\(\s*m\s*=>\s*m\.showManage\s*\|\|\s*m\.showEdit\s*\)/.test(midCondExpr), 'App.jsx MidConfirmModals mount condition must check showManage || showEdit');
+
+  // Case 21: Wave 3 Phase 8 — parseOverviewContent fallbackToDefinition, dedup check, resolvePostMutationSync, LockscreenOverlays lazy mount
+  assert.equal(clientParseOverview('평문 텍스트').definition, '평문 텍스트');
+  assert.equal(clientParseOverview('평문 텍스트', { fallbackToDefinition: false }).definition, '');
+  const ovPlainMulti = '| 구분 | 내용 |\n|---|---|\n| **메커니즘** | a1 | b1 |\n| 개요 | 정상개요 |';
+  assert.equal(clientParseOverview(ovPlainMulti, { fallbackToDefinition: false }).definition, '정상개요');
+  const fmSrc = fs.readFileSync(path.resolve(serverDir, '..', 'client', 'src', 'components', 'FloatingMemorization.jsx'), 'utf8');
+  const iqmSrc = fs.readFileSync(path.resolve(serverDir, '..', 'client', 'src', 'components', 'InteractiveQuizModal.jsx'), 'utf8');
+  assert.ok(!/const\s+parseOverviewContent\s*=/.test(fmSrc), 'FloatingMemorization must not keep duplicate parseOverviewContent');
+  assert.ok(!/const\s+parseOverviewContent\s*=/.test(iqmSrc), 'InteractiveQuizModal must not keep duplicate parseOverviewContent');
+  assert.ok(fmSrc.includes("from '../utils/tableParsers'"), 'FloatingMemorization must import parseOverviewContent from tableParsers');
+  assert.ok(iqmSrc.includes("from '../utils/tableParsers'"), 'InteractiveQuizModal must import parseOverviewContent from tableParsers');
+  assert.equal(resolvePostMutationSync({ postToken: 5, currentToken: 5, activeUrl: '/api/a', postUrl: '/api/a' }), 'apply');
+  assert.equal(resolvePostMutationSync({ postToken: 5, currentToken: 6, activeUrl: '/api/a', postUrl: '/api/a' }), 'refresh');
+  assert.equal(resolvePostMutationSync({ postToken: 5, currentToken: 6, activeUrl: '/api/b', postUrl: '/api/a' }), 'ignore');
+  assert.equal(resolvePostMutationSync({ postToken: 5, currentToken: 6, activeUrl: null, postUrl: '/api/a' }), 'ignore');
+  const lsCondMatch = appSrc.match(/\{\(([^}]*?showLockscreenQuiz[^}]*?)\)\s*&&\s*\(\s*<ChunkErrorBoundary[\s\S]{0,600}?<LockscreenOverlays/);
+  assert.ok(lsCondMatch, 'LockscreenOverlays outer mount condition not found in App.jsx');
+  for (const flag of ['showLockscreenQuiz', 'isLockscreenPoolModalOpen', 'selectedPoolQuestion']) {
+    assert.ok(lsCondMatch[1].includes(flag), `App.jsx LockscreenOverlays mount condition missing ${flag}`);
+  }
+  assert.ok(appSrc.includes('LOCKSCREEN_FALLBACK'), 'App.jsx must use high-z-index LOCKSCREEN_FALLBACK');
 }
 
 main().catch((err) => {

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../utils/config';
-import { canMutateStandards } from '../utils/standardsGuard';
+import { canMutateStandards, resolvePostMutationSync } from '../utils/standardsGuard';
 
 export const STANDARDS_SPECS = {
   engineering: {
@@ -216,6 +216,7 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
   const contentRef = useRef(null);
   const requestTokenRef = useRef(0);
   const loadedUrlRef = useRef(null);
+  const activeUrlRef = useRef(null);
 
   useEffect(() => {
     if (showEdit && spec.autoFocus) {
@@ -243,6 +244,7 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
       return;
     }
     const token = ++requestTokenRef.current;
+    activeUrlRef.current = url;
     loadedUrlRef.current = null;
     setItems([]);
     setHasLoaded(false);
@@ -263,6 +265,29 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
       if (showNotification) showNotification(err.message, 'error');
     } finally {
       if (token === requestTokenRef.current) {
+        setIsLoading(false);
+      }
+    }
+  };
+
+  const refreshCurrentEndpoint = async (url) => {
+    const refreshToken = ++requestTokenRef.current;
+    try {
+      const res = await fetch(url);
+      if (refreshToken !== requestTokenRef.current) return;
+      if (!res.ok) throw new Error(spec.loadErrorText);
+      const data = await res.json();
+      if (refreshToken !== requestTokenRef.current) return;
+      setItems(data[spec.payloadKey] || []);
+      loadedUrlRef.current = url;
+      setHasLoaded(true);
+    } catch (err) {
+      if (refreshToken !== requestTokenRef.current) return;
+      console.warn('[useStandardsManager] post-mutation refresh failed:', err?.message || err);
+      loadedUrlRef.current = null;
+      setHasLoaded(false);
+    } finally {
+      if (refreshToken === requestTokenRef.current) {
         setIsLoading(false);
       }
     }
@@ -315,7 +340,17 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
         const data = await res.json();
         throw new Error(data.error || '삭제 저장에 실패했습니다.');
       }
-      if (token === requestTokenRef.current) setItems(updatedList);
+      const syncAction = resolvePostMutationSync({
+        postToken: token,
+        currentToken: requestTokenRef.current,
+        activeUrl: activeUrlRef.current,
+        postUrl: url,
+      });
+      if (syncAction === 'apply') {
+        setItems(updatedList);
+      } else if (syncAction === 'refresh') {
+        await refreshCurrentEndpoint(url);
+      }
       if (showNotification) showNotification(spec.deletedToast, 'success');
     } catch (err) {
       console.error(err);
@@ -366,9 +401,18 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
         const data = await res.json();
         throw new Error(data.error || '저장에 실패했습니다.');
       }
-      if (token === requestTokenRef.current) {
+      const syncAction = resolvePostMutationSync({
+        postToken: token,
+        currentToken: requestTokenRef.current,
+        activeUrl: activeUrlRef.current,
+        postUrl: url,
+      });
+      if (syncAction === 'apply') {
         setItems(updatedList);
         setShowEdit(false);
+      } else if (syncAction === 'refresh') {
+        setShowEdit(false);
+        await refreshCurrentEndpoint(url);
       }
       if (showNotification) showNotification(spec.savedToast, 'success');
     } catch (err) {
