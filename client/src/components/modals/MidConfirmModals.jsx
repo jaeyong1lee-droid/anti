@@ -25,8 +25,7 @@ export function MidConfirmModals({
   lockscreenStandardsMgr,
   mobileChatInputRef,
   otherStandardsMgr,
-  realTimeChatBodyRef,
-  realTimeTutorInputRef,
+  requestOpenRealTimeTutor,
   resetConfirmTarget,
   setExamMobileTab,
   setExportAddedTarget,
@@ -189,22 +188,14 @@ export function MidConfirmModals({
                   const target = formulaConfirmTarget;
                   setFormulaConfirmTarget(null);
                   
-                  // Open real-time tutor popup
-                  setIsRealTimeTutorOpen(true);
+                  // Open real-time tutor popup via focus-request counter (handles lazy chunk mount)
+                  requestOpenRealTimeTutor();
 
                   // Populate real-time tutor input
                   setRealTimeTutorInput(prev => {
                     const suffix = `$${target.math}$`;
                     return prev ? `${prev} ${suffix}` : suffix;
                   });
-
-                  // Scroll real-time chat body to bottom and focus the input field
-                  setTimeout(() => {
-                    if (realTimeChatBodyRef.current) {
-                      realTimeChatBodyRef.current.scrollTop = realTimeChatBodyRef.current.scrollHeight;
-                    }
-                    realTimeTutorInputRef.current?.focus();
-                  }, 150);
                 }}
                 className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-[1.02] active:scale-98 cursor-pointer shadow-md shadow-indigo-600/10"
               >

@@ -47,15 +47,17 @@ export function GlobalTutorPopups({
     if (!isRealTimeTutorOpen) return;
     if (realTimeChatBodyRef?.current) {
       if (isInitialChatMount) {
-        const saved = localStorage.getItem('anti_realtime_chat_scroll');
-        if (saved !== null) {
-          setTimeout(() => {
-            if (realTimeChatBodyRef.current) realTimeChatBodyRef.current.scrollTop = parseFloat(saved);
-          }, 100);
-        } else {
-          setTimeout(() => {
-            if (realTimeChatBodyRef.current) realTimeChatBodyRef.current.scrollTop = realTimeChatBodyRef.current.scrollHeight;
-          }, 100);
+        if (!realTimeTutorFocusReq) {
+          const saved = localStorage.getItem('anti_realtime_chat_scroll');
+          if (saved !== null) {
+            setTimeout(() => {
+              if (realTimeChatBodyRef.current) realTimeChatBodyRef.current.scrollTop = parseFloat(saved);
+            }, 100);
+          } else {
+            setTimeout(() => {
+              if (realTimeChatBodyRef.current) realTimeChatBodyRef.current.scrollTop = realTimeChatBodyRef.current.scrollHeight;
+            }, 100);
+          }
         }
         setIsInitialChatMount(false);
         return;

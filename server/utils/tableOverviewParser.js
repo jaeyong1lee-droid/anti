@@ -150,7 +150,7 @@ const MULTI_CHAR_HTML_TAGS = [
   'svg','path','polyline','line','polygon','rect','circle','ellipse','foreignObject','text','tspan','defs','marker','clipPath','pattern','image','use','symbol','linearGradient','radialGradient','stop'
 ].join('|');
 const SINGLE_CHAR_HTML_TAGS = 'a|b|g|i|p|s|u';
-const DOCTYPE_RE = /<!doctype(?:\s+[^<>]*)?>/gi;
+const DOCTYPE_RE = /<!doctype(?=[\s>])[^<>]*>/gi;
 const MULTI_HTML_TAG_RE = new RegExp(`</?(?:${MULTI_CHAR_HTML_TAGS})(?=[\\s/>])(?:"[^"]*"|'[^']*'|[^<>"'])*>`, 'gi');
 const SINGLE_HTML_TAG_RE = new RegExp(
   `</(?:${SINGLE_CHAR_HTML_TAGS})\\s*>|<(?:${SINGLE_CHAR_HTML_TAGS})(?:\\s*\\/?>|\\s+(?:(?:class|style|id|href|target|rel|title|name|dir|lang|transform|fill|stroke|opacity|(?:data|aria)-[\\w-]+)(?=[\\s=>/])|[\\w:-]+\\s*=)(?:"[^"]*"|'[^']*'|[^<>"'])*>)`,
@@ -234,10 +234,13 @@ export function parseMarkdownTableServer(questionText) {
   const hasBadRow = initial && initial.rows.some((r) => r.length > initial.headers.length);
   if ((!initial || hasBadRow) && /<br\s*\/?>/i.test(rawStr)) {
     const legacy = parseMarkdownTableFromLines(rawStr.replace(/<br\s*\/?>/gi, '\n').split('\n'));
+    const initialShortRows = initial ? initial.rows.filter((r) => r.length < initial.headers.length).length : 0;
+    const legacyShortRows = legacy ? legacy.rows.filter((r) => r.length < legacy.headers.length).length : 0;
     if (
       legacy &&
       legacy.rows.length >= (initial ? initial.rows.length : 0) &&
-      legacy.rows.every((r) => r.length <= legacy.headers.length)
+      legacy.rows.every((r) => r.length <= legacy.headers.length) &&
+      (!initial || legacyShortRows <= initialShortRows)
     ) {
       return legacy;
     }

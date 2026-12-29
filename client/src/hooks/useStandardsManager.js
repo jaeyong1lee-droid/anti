@@ -303,6 +303,7 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
     }
     if (!window.confirm(spec.deleteConfirmText)) return;
     const updatedList = items.map((s) => (s.id === id ? { ...s, isDeleted: true } : s));
+    const token = requestTokenRef.current;
     setIsSaving(true);
     try {
       const res = await fetch(url, {
@@ -314,7 +315,7 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
         const data = await res.json();
         throw new Error(data.error || '삭제 저장에 실패했습니다.');
       }
-      setItems(updatedList);
+      if (token === requestTokenRef.current) setItems(updatedList);
       if (showNotification) showNotification(spec.deletedToast, 'success');
     } catch (err) {
       console.error(err);
@@ -353,6 +354,7 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
       updatedList = [...items, { id: newId, title: editingTitle, content: editingContent }];
     }
 
+    const token = requestTokenRef.current;
     setIsSaving(true);
     try {
       const res = await fetch(url, {
@@ -364,9 +366,11 @@ export function useStandardsManager(spec, { showNotification, getActiveTopic } =
         const data = await res.json();
         throw new Error(data.error || '저장에 실패했습니다.');
       }
-      setItems(updatedList);
+      if (token === requestTokenRef.current) {
+        setItems(updatedList);
+        setShowEdit(false);
+      }
       if (showNotification) showNotification(spec.savedToast, 'success');
-      setShowEdit(false);
     } catch (err) {
       console.error(err);
       if (showNotification) showNotification(err.message, 'error');

@@ -841,47 +841,51 @@ export const FloatingMemorization = React.memo(function FloatingMemorization({
     localStorage.setItem('anti_memorization_sub_tab', subTab);
   }, [subTab]);
 
+  const isVisibleRef = useRef(isVisible);
+  isVisibleRef.current = isVisible;
+
+  const findTabForId = (id) => {
+    if (!id) return null;
+    const sid = String(id);
+    if (formulaOverviews?.some(ov => String(ov.id) === sid)) return 'overview';
+    if (formulaTables?.some(t => String(t.id) === sid)) return 'table';
+    if (formulaAcronyms?.some(ac => String(ac.id) === sid)) return 'acronym';
+    if (formulaImages?.some(img => String(img.id) === sid)) return 'image';
+    return null;
+  };
+
   useEffect(() => {
-    const applyPendingId = (id) => {
-      if (!id) return false;
-      let foundTab = null;
-      if (formulaOverviews?.some(ov => String(ov.id) === String(id))) {
-        foundTab = 'overview';
-      } else if (formulaTables?.some(t => String(t.id) === String(id))) {
-        foundTab = 'table';
-      } else if (formulaAcronyms?.some(ac => String(ac.id) === String(id))) {
-        foundTab = 'acronym';
-      } else if (formulaImages?.some(img => String(img.id) === String(id))) {
-        foundTab = 'image';
-      }
-      if (foundTab) {
-        setSubTab(foundTab);
-        setSearchQuery(id);
-        return true;
-      }
-      return false;
-    };
-
-    // Consume pending pre-open ID BEFORE focusedQuestion effect takes precedence
-    if (pendingMemoSelectIdRef?.current) {
-      const pendingId = pendingMemoSelectIdRef.current;
-      if (applyPendingId(pendingId)) {
-        pendingMemoSelectIdRef.current = null;
-      }
-    }
-
     const handleSelectIdEvent = (e) => {
       const id = e?.detail?.id;
-      if (id) applyPendingId(id);
+      const foundTab = findTabForId(id);
+      if (!foundTab) return;
+      if (isVisibleRef.current) {
+        setSubTab(foundTab);
+        setSearchQuery(id);
+        if (pendingMemoSelectIdRef) pendingMemoSelectIdRef.current = null;
+      } else if (pendingMemoSelectIdRef) {
+        pendingMemoSelectIdRef.current = id;
+      }
     };
-    
     window.addEventListener('anti-memorization-select-id', handleSelectIdEvent);
-    return () => {
-      window.removeEventListener('anti-memorization-select-id', handleSelectIdEvent);
-    };
+    return () => window.removeEventListener('anti-memorization-select-id', handleSelectIdEvent);
   }, [formulaOverviews, formulaTables, formulaAcronyms, formulaImages]);
 
   useEffect(() => {
+    // Pending pre-open ID always takes priority over focusedQuestion on cold/warm open
+    if (isVisible && pendingMemoSelectIdRef?.current) {
+      const pendingId = pendingMemoSelectIdRef.current;
+      const foundTab = findTabForId(pendingId);
+      if (foundTab) {
+        setSubTab(foundTab);
+        setSearchQuery(pendingId);
+        pendingMemoSelectIdRef.current = null;
+        if (focusedQuestion) lastProcessedQuestionRef.current = focusedQuestion;
+        lastVisibleRef.current = isVisible;
+        return;
+      }
+    }
+
     const justOpened = isVisible && !lastVisibleRef.current;
     lastVisibleRef.current = isVisible;
 

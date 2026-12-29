@@ -48,12 +48,6 @@ const FloatingCalculator = React.lazy(() =>
 const FloatingMemorization = React.lazy(() =>
   import('./components/FloatingMemorization').then(m => ({ default: m.FloatingMemorization }))
 );
-const ImageUploadPanel = React.lazy(() =>
-  import('./components/ImageStandardsPlugin').then(m => ({ default: m.ImageUploadPanel }))
-);
-const ImageTabList = React.lazy(() =>
-  import('./components/ImageStandardsPlugin').then(m => ({ default: m.ImageTabList }))
-);
 
 
 // Trigger fresh frontend rebuild timestamp
@@ -16253,8 +16247,8 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
           </React.Suspense>
         </ChunkErrorBoundary>
       )}
-      {(showHintModal || formulaConfirmTarget || formulaAddedTarget || exportAddedTarget || resetConfirmTarget) && (
-        <ChunkErrorBoundary onClose={() => { setShowHintModal(false); setFormulaConfirmTarget(null); setFormulaAddedTarget(null); setExportAddedTarget(null); setResetConfirmTarget(null); }}>
+      {(showHintModal || formulaConfirmTarget || formulaAddedTarget || exportAddedTarget || resetConfirmTarget || [engineeringStandardsMgr, gradingStandardsMgr, generationStandardsMgr, lockscreenStandardsMgr, otherStandardsMgr, topicInstructionsMgr].some(m => m.showManage || m.showEdit)) && (
+        <ChunkErrorBoundary onClose={() => { setShowHintModal(false); setFormulaConfirmTarget(null); setFormulaAddedTarget(null); setExportAddedTarget(null); setResetConfirmTarget(null); [engineeringStandardsMgr, gradingStandardsMgr, generationStandardsMgr, lockscreenStandardsMgr, otherStandardsMgr, topicInstructionsMgr].forEach(m => { m.closeEdit(); m.closeManage(); }); }}>
           <React.Suspense fallback={null}>
             <MidConfirmModals
               StandardsManagerModal={StandardsManagerModal}
@@ -16277,8 +16271,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
               lockscreenStandardsMgr={lockscreenStandardsMgr}
               mobileChatInputRef={mobileChatInputRef}
               otherStandardsMgr={otherStandardsMgr}
-              realTimeChatBodyRef={realTimeChatBodyRef}
-              realTimeTutorInputRef={realTimeTutorInputRef}
+              requestOpenRealTimeTutor={requestOpenRealTimeTutor}
               resetConfirmTarget={resetConfirmTarget}
               setExamMobileTab={setExamMobileTab}
               setExportAddedTarget={setExportAddedTarget}

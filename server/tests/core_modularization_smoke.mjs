@@ -1338,6 +1338,8 @@ async function verifyPhase2Modularization() {
     `<g${' class='.repeat(8000)}!`,
     `<div ${'<div '.repeat(8000)}!`,
     '<!doctype ' + 'a'.repeat(50000),
+    '<!doctype' + ' '.repeat(50000),
+    '<!doctype ' + ' '.repeat(50000),
     `<a ${'href=x '.repeat(8000)}!`,
     `<b ${'class '.repeat(8000)}!`,
   ]) {
@@ -1401,12 +1403,24 @@ async function verifyPhase2Modularization() {
   const brCli = clientParseMd(brMissingPipe);
   assert.ok(brSrv && brSrv.rows.length === 1 && brSrv.rows[0].length <= brSrv.headers.length);
   assert.ok(brCli && brCli.tableData.rows.length === 1 && brCli.tableData.rows[0].length <= brCli.tableData.headers.length);
+  const brNoWorseShort = '| H1 | H2 |\n|---|---|\n| A | x<br>y |\n| B | p<br>q | r |';
+  const brShortSrv = parseMarkdownTableServer(brNoWorseShort);
+  const brShortCli = clientParseMd(brNoWorseShort);
+  assert.equal(brShortSrv.rows.length, 2, 'server <br> retry must not split valid row into shorter row');
+  assert.equal(brShortCli.tableData.rows.length, 2, 'client <br> retry must not split valid row into shorter row');
 
-  // Case 20: standardsGuard pure mutation guard
+  // Case 20: standardsGuard pure mutation guard + App.jsx MidConfirmModals mount guard covers all 6 managers
   assert.equal(canMutateStandards({ hasLoaded: false, loadedUrl: '/api/a', targetUrl: '/api/a' }), false);
   assert.equal(canMutateStandards({ hasLoaded: true, loadedUrl: '/api/a', targetUrl: '/api/b' }), false);
   assert.equal(canMutateStandards({ hasLoaded: true, loadedUrl: null, targetUrl: '/api/a' }), false);
   assert.equal(canMutateStandards({ hasLoaded: true, loadedUrl: '/api/a', targetUrl: '/api/a' }), true);
+  const appSrc = fs.readFileSync(path.resolve(serverDir, '..', 'client', 'src', 'App.jsx'), 'utf8');
+  const midIdx = appSrc.indexOf('<MidConfirmModals');
+  assert.ok(midIdx > 0, 'MidConfirmModals mount site not found in App.jsx');
+  const midGuardWindow = appSrc.slice(Math.max(0, midIdx - 900), midIdx);
+  for (const mgr of ['engineeringStandardsMgr', 'gradingStandardsMgr', 'generationStandardsMgr', 'lockscreenStandardsMgr', 'otherStandardsMgr', 'topicInstructionsMgr']) {
+    assert.ok(midGuardWindow.includes(mgr), `App.jsx MidConfirmModals mount guard missing ${mgr}`);
+  }
 }
 
 main().catch((err) => {
