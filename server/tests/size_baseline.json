@@ -1,12 +1,12 @@
 {
   "schema_version": "1.0",
-  "reason": "Wave 2 Phase 5-7 refactor baseline ratchet refresh",
-  "updated_at": "2026-12-29T03:50:40.809Z",
+  "reason": "Wave 3 Phase 8-10 refactor baseline ratchet refresh",
+  "updated_at": "2026-12-29T04:57:40.900Z",
   "threshold": 1500,
   "delta_limit": 50,
   "files": {
-    "client/src/App.jsx": 17308,
-    "client/src/components/FloatingMemorization.jsx": 2237,
+    "client/src/App.jsx": 12225,
+    "client/src/components/FloatingMemorization.jsx": 2163,
     "client/src/components/ScientificCalculator.jsx": 3168,
     "client/src/components/TableQuiz.jsx": 1997
   }
