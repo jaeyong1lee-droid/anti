@@ -1307,6 +1307,13 @@ async function verifyPhase2Modularization() {
   const t13 = parseMarkdownTableServer(t13Input);
   assert.equal(t13.rows.length, 1);
   assert.equal(t13.rows[0].length, 3);
+
+  // Case 14: Inequalities preserved while known HTML tags are stripped (T3 P2 regression guard)
+  const t14Input = '| 항목 | 기준 |\n|---|---|\n| N치 | 10 < N 이고 M > 30 |\n| 태그 | <b>강도</b> <span class="x" data-k="1">기준</span> |\n| 범위 | $q_a < q_u$ 및 $FS > 1.5$ |';
+  const t14 = parseMarkdownTableServer(t14Input);
+  assert.equal(t14.rows[0][1], '10 < N 이고 M > 30');
+  assert.equal(t14.rows[1][1], '강도 기준');
+  assert.equal(t14.rows[2][1], '$q_a < q_u$ 및 $FS > 1.5$');
 }
 
 main().catch((err) => {
