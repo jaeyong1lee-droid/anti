@@ -261,7 +261,7 @@ export const TableQuiz = React.memo(function TableQuiz({
           return parsed;
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     return { width: 'fit-content', height: 'fit-content' };
   });
 
@@ -279,7 +279,7 @@ export const TableQuiz = React.memo(function TableQuiz({
           return parsed;
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     const w = floatedSize.width || 500;
     const initialX = window.innerWidth - w - 24;
     return { x: initialX > 0 ? initialX : 24, y: 80 };
@@ -314,7 +314,7 @@ export const TableQuiz = React.memo(function TableQuiz({
             return widths;
           }
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok speculative JSON parse fallback
     }
     try {
       const saved = localStorage.getItem(`anti_desktop_col_widths_comp_${compColCount}`);
@@ -324,7 +324,7 @@ export const TableQuiz = React.memo(function TableQuiz({
           return parsed;
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
 
     const isMobilePortrait = typeof window !== 'undefined' && window.innerWidth < 768 && window.innerHeight > window.innerWidth;
     return getDefaultColumnWidths(compColCount, isMobilePortrait);
@@ -341,7 +341,7 @@ export const TableQuiz = React.memo(function TableQuiz({
             return widths.map(w => typeof w === 'number' ? `${w}%` : String(w));
           }
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok speculative JSON parse fallback
     }
     const isMobilePortrait = typeof window !== 'undefined' && window.innerWidth < 768 && window.innerHeight > window.innerWidth;
     return getDefaultColumnWidths(compColCount, isMobilePortrait);
@@ -362,7 +362,7 @@ export const TableQuiz = React.memo(function TableQuiz({
               return;
             }
           }
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok speculative JSON parse fallback
 
         if (isMobilePortrait) {
           if (compColCount <= 1) {
@@ -499,11 +499,11 @@ export const TableQuiz = React.memo(function TableQuiz({
           if (compTableKey) {
             try {
               localStorage.setItem(compTableKey, JSON.stringify({ widths: next, tableWidth: '100%' }));
-            } catch(e) {}
+            } catch(e) {} // anti-lens: ok storage access fallback
           }
           try {
             localStorage.setItem(`anti_desktop_col_widths_comp_${compColCount}`, JSON.stringify(next));
-          } catch(e) {}
+          } catch(e) {} // anti-lens: ok storage access fallback
 
           return next;
         });
@@ -637,7 +637,7 @@ export const TableQuiz = React.memo(function TableQuiz({
             return widths;
           }
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok speculative JSON parse fallback
     }
     try {
       const saved = localStorage.getItem(`anti_global_desktop_col_widths_${colCount}`);
@@ -647,7 +647,7 @@ export const TableQuiz = React.memo(function TableQuiz({
           return parsed;
         }
       }
-    } catch(e) {}
+    } catch(e) {} // anti-lens: ok storage access fallback
 
     const isMobilePortrait = typeof window !== 'undefined' && window.innerWidth < 768 && window.innerHeight > window.innerWidth;
     return getDefaultColumnWidths(colCount, isMobilePortrait);
@@ -683,7 +683,7 @@ export const TableQuiz = React.memo(function TableQuiz({
             return;
           }
         }
-      } catch(e) {}
+      } catch(e) {} // anti-lens: ok speculative JSON parse fallback
 
       if (isMobilePortrait) {
         if (colCount <= 1) {
@@ -728,7 +728,7 @@ export const TableQuiz = React.memo(function TableQuiz({
           }
           return parsed;
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok non-fatal fallback guard
     }
     const widths = [];
     if (colCount <= 1) {
@@ -756,7 +756,7 @@ export const TableQuiz = React.memo(function TableQuiz({
         try {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length === colCount) return parsed;
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok storage access fallback
       }
       const next = [...prev];
       if (next.length < colCount) {
@@ -905,7 +905,7 @@ export const TableQuiz = React.memo(function TableQuiz({
           }
           try {
             localStorage.setItem(`anti_global_mobile_col_widths_${colCount}`, JSON.stringify(next));
-          } catch(e) {}
+          } catch(e) {} // anti-lens: ok storage access fallback
           window.dispatchEvent(new CustomEvent('globalMobileTableWidthChanged', {
             detail: { colCount, widths: next }
           }));
@@ -919,7 +919,7 @@ export const TableQuiz = React.memo(function TableQuiz({
           next[idx] = `${newWidth}px`;
           try {
             localStorage.setItem(`anti_global_mobile_col_widths_${colCount}`, JSON.stringify(next));
-          } catch(e) {}
+          } catch(e) {} // anti-lens: ok storage access fallback
           window.dispatchEvent(new CustomEvent('globalMobileTableWidthChanged', {
             detail: { colCount, widths: next }
           }));
@@ -1017,7 +1017,7 @@ export const TableQuiz = React.memo(function TableQuiz({
       try {
         localStorage.setItem('anti_floated_table_size', JSON.stringify(floatedSizeRef.current));
         localStorage.setItem('anti_floated_table_pos', JSON.stringify(floatedPosRef.current));
-      } catch (err) {}
+      } catch (err) {} // anti-lens: ok storage access fallback
       
       if (isTouch) {
         window.removeEventListener('touchmove', doResize);
@@ -1071,7 +1071,7 @@ export const TableQuiz = React.memo(function TableQuiz({
       
       try {
         localStorage.setItem('anti_floated_table_size', JSON.stringify(floatedSizeRef.current));
-      } catch (err) {}
+      } catch (err) {} // anti-lens: ok storage access fallback
       
       if (isTouch) {
         window.removeEventListener('touchmove', doResize);
@@ -1139,7 +1139,7 @@ export const TableQuiz = React.memo(function TableQuiz({
 
       try {
         localStorage.setItem('anti_floated_table_pos', JSON.stringify(floatedPosRef.current));
-      } catch (err) {}
+      } catch (err) {} // anti-lens: ok storage access fallback
 
       if (isTouch) {
         window.removeEventListener('touchmove', handleMove);

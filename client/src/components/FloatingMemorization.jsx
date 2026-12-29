@@ -30,7 +30,7 @@ const parseHtmlTable = (htmlStr) => {
       if (parsedJson && parsedJson.tableData && Array.isArray(parsedJson.tableData.headers) && Array.isArray(parsedJson.tableData.rows)) {
         return { headers: parsedJson.tableData.headers, rows: parsedJson.tableData.rows };
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok speculative JSON parse fallback
   }
 
   const parser = new DOMParser();
@@ -1073,7 +1073,7 @@ export const FloatingMemorization = React.memo(function FloatingMemorization({
       const next = { ...prev, [key]: newWidths };
       try {
         localStorage.setItem('anti_floating_tables_col_widths', JSON.stringify(next));
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
       return next;
     });
   };
@@ -1085,7 +1085,7 @@ export const FloatingMemorization = React.memo(function FloatingMemorization({
       delete next[key];
       try {
         localStorage.setItem('anti_floating_tables_col_widths', JSON.stringify(next));
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
       return next;
     });
   };

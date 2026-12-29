@@ -16,7 +16,7 @@ export const PopoutWindow = ({ title, onClose, children, initWidth = 760, initHe
     if (windowRef.current) {
       try {
         windowRef.current.document.title = title;
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok non-fatal fallback guard
     }
   }, [title]);
 
@@ -29,7 +29,7 @@ export const PopoutWindow = ({ title, onClose, children, initWidth = 760, initHe
       if (saved) {
         try {
           savedPos = JSON.parse(saved);
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok storage access fallback
       }
     }
 
@@ -150,7 +150,7 @@ export const PopoutWindow = ({ title, onClose, children, initWidth = 760, initHe
             console.warn("Popout stylesheet load failed (possibly deleted due to new deployment). Reloading parent page to self-heal...");
             try {
               window.location.reload();
-            } catch (err) {}
+            } catch (err) {} // anti-lens: ok non-fatal fallback guard
           };
           destHead.appendChild(newLink);
         });

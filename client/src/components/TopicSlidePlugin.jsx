@@ -324,7 +324,7 @@ export default function TopicSlidePlugin({
     setGenerating(true);
     setErrorMsg(null);
     try {
-      const savedModel = (() => { try { const raw = typeof window !== 'undefined' ? localStorage.getItem('anti_stage_models') : null; if (raw) { const parsed = JSON.parse(raw); if (parsed && parsed.ppt) return parsed.ppt; } } catch (e) {} return 'claude-hybrid'; })();
+      const savedModel = (() => { try { const raw = typeof window !== 'undefined' ? localStorage.getItem('anti_stage_models') : null; if (raw) { const parsed = JSON.parse(raw); if (parsed && parsed.ppt) return parsed.ppt; } } catch (e) {} return 'claude-hybrid'; })(); // anti-lens: ok storage access fallback
       const res = await fetch(`${apiBase}/api/topics/${encodeURIComponent(topicId)}/slides/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

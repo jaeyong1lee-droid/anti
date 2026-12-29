@@ -142,7 +142,7 @@ export function getSavedTableWidths(headers) {
   try {
     const val = localStorage.getItem(key);
     if (val) return JSON.parse(val);
-  } catch (e) {}
+  } catch (e) {} // anti-lens: ok storage access fallback
   return null;
 }
 

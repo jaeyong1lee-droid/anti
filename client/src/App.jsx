@@ -107,7 +107,7 @@ export default function App() {
         const parsed = JSON.parse(saved);
         if (typeof parsed.x === 'number' && typeof parsed.y === 'number') return parsed;
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     const width = Math.min(window.innerWidth - 32, 768);
     const height = Math.min(window.innerHeight - 32, window.innerHeight * 0.85);
     const x = Math.max(16, (window.innerWidth - width) / 2);
@@ -276,7 +276,7 @@ export default function App() {
         const parsed = JSON.parse(saved);
         if (typeof parsed.x === 'number' && typeof parsed.y === 'number') return parsed;
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     const width = 384;
     const height = 300;
     const x = Math.max(16, (window.innerWidth - width) / 2);
@@ -351,7 +351,7 @@ export default function App() {
       setGeneratorPopupPos(latestGeneratorPopupPosRef.current);
       try {
         localStorage.setItem('anti_generator_popup_pos', JSON.stringify(latestGeneratorPopupPosRef.current));
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
     };
 
     window.addEventListener('mousemove', handleMove);
@@ -1133,7 +1133,7 @@ export default function App() {
           }
           setLastActiveReview(parsed);
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok non-fatal fallback guard
     }
 
     // Always fetch last active review from database to sync in real-time
@@ -1214,7 +1214,7 @@ export default function App() {
           return sanitized;
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     return { ...DEFAULT_STAGE_MODELS };
   });
   const stageModelsRef = useRef(stageModels);
@@ -1520,7 +1520,7 @@ export default function App() {
       } else {
         sessionStorage.removeItem('anti_lockscreen_modal_open');
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
   }, [showLockscreenQuiz]);
 
   const lockscreenScrollRef = useRef(null);
@@ -1584,7 +1584,7 @@ export default function App() {
     try {
       const saved = localStorage.getItem('anti_lockscreen_recent_questions');
       if (saved) return JSON.parse(saved);
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     return [];
   });
   const recentLockscreenQuestionsRef = useRef(recentLockscreenQuestions);
@@ -1592,7 +1592,7 @@ export default function App() {
     recentLockscreenQuestionsRef.current = recentLockscreenQuestions;
     try {
       localStorage.setItem('anti_lockscreen_recent_questions', JSON.stringify(recentLockscreenQuestions));
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
   }, [recentLockscreenQuestions]);
 
   const updateRecentQuestionsList = (q, userAnswer, gradingResult, hint) => {
@@ -1692,7 +1692,7 @@ export default function App() {
 
             try {
               localStorage.setItem('anti_lockscreen_answers_map', JSON.stringify(existingMap));
-            } catch (e) {}
+            } catch (e) {} // anti-lens: ok storage access fallback
 
             setLockscreenHistory(prev => {
               if (!Array.isArray(prev)) return prev;
@@ -1713,7 +1713,7 @@ export default function App() {
               }
               try {
                 localStorage.setItem('anti_current_lockscreen_history', JSON.stringify(filtered));
-              } catch (e) {}
+              } catch (e) {} // anti-lens: ok storage access fallback
               return filtered;
             });
 
@@ -1761,7 +1761,7 @@ export default function App() {
     if (isTodayAssignment) {
       try {
         localStorage.setItem('anti_current_unsolved_lockscreen_question', JSON.stringify(q));
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
     }
 
     const key = getLockscreenQuestionKey(q);
@@ -1789,7 +1789,7 @@ export default function App() {
       if (key) {
         localStorage.setItem('anti_current_lockscreen_qkey', key);
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
 
     // 오늘 날짜의 과제인 경우에만 서버의 활성 과제로 동기화 (과거 문제 조회가 오늘의 일일 퀴즈를 훼손하지 않음)
     if (isTodayAssignment) {
@@ -1896,7 +1896,7 @@ export default function App() {
       localStorage.removeItem('anti_current_lockscreen_user_answer');
       localStorage.removeItem('anti_current_lockscreen_grading_result');
       localStorage.removeItem('anti_current_lockscreen_qkey');
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
   };
 
   const scrollToLockscreenTop = (smooth = true) => {
@@ -1924,7 +1924,7 @@ export default function App() {
           localStorage.removeItem('anti_current_unsolved_lockscreen_question');
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     return null;
   });
   const lockscreenQuestionRef = useRef(lockscreenQuestion);
@@ -1991,7 +1991,7 @@ export default function App() {
           });
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok non-fatal fallback guard
     return lockscreenQuestion ? [lockscreenQuestion] : [];
   });
 
@@ -2004,7 +2004,7 @@ export default function App() {
           return Math.min(Math.max(0, parsedIdx), lockscreenHistory.length - 1);
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     return lockscreenHistory.length > 0 ? lockscreenHistory.length - 1 : -1;
   });
 
@@ -2015,14 +2015,14 @@ export default function App() {
     lockscreenHistoryRef.current = lockscreenHistory;
     try {
       localStorage.setItem('anti_current_lockscreen_history', JSON.stringify(lockscreenHistory));
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
   }, [lockscreenHistory]);
 
   useEffect(() => {
     lockscreenHistoryIndexRef.current = lockscreenHistoryIndex;
     try {
       localStorage.setItem('anti_current_lockscreen_history_idx', String(lockscreenHistoryIndex));
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
   }, [lockscreenHistoryIndex]);
 
   const isSameLockscreenQuestionRef = (a, b) => {
@@ -2075,7 +2075,7 @@ export default function App() {
           }
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok non-fatal fallback guard
     return '';
   });
 
@@ -2095,7 +2095,7 @@ export default function App() {
           }
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok non-fatal fallback guard
     return null;
   });
   const lockscreenGradingResultRef = useRef(lockscreenGradingResult);
@@ -2139,7 +2139,7 @@ export default function App() {
           localStorage.setItem('anti_lockscreen_answers_map', JSON.stringify(map));
           localStorage.removeItem('anti_current_lockscreen_user_answer');
           localStorage.removeItem('anti_current_lockscreen_grading_result');
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok storage access fallback
         setLockscreenUserAnswer(serverAssignment?.userAnswer || '');
         setLockscreenGradingResult(null);
         setLockscreenHint(serverAssignment?.hint || '');
@@ -2195,7 +2195,7 @@ export default function App() {
                 if (serverId.startsWith(`LOCK${todayYymmdd}_`)) {
                   localStorage.setItem('anti_current_unsolved_lockscreen_question', JSON.stringify(qWithId));
                 }
-              } catch (e) {}
+              } catch (e) {} // anti-lens: ok storage access fallback
               const assignmentQ = data.assignment?.question;
               const assignmentMatches = !assignmentQ || !assignmentQ.question || (qWithId.question && assignmentQ.question.trim() === qWithId.question.trim());
               if (assignmentMatches && (data.assignment?.userAnswer || data.assignment?.gradingResult)) {
@@ -2225,7 +2225,7 @@ export default function App() {
             }
           }
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok non-fatal fallback guard
     };
 
     window.addEventListener('focus', handleFocusSync);
@@ -2258,7 +2258,7 @@ export default function App() {
             localStorage.removeItem('anti_current_unsolved_lockscreen_question');
           }
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
     }
 
     if (!lockscreenQuestionRef.current) {
@@ -2294,7 +2294,7 @@ export default function App() {
               } else {
                 localStorage.removeItem('anti_current_unsolved_lockscreen_question');
               }
-            } catch (e) {}
+            } catch (e) {} // anti-lens: ok storage access fallback
 
             const assignmentQ = data.assignment?.question;
             const assignmentMatches = !assignmentQ || !assignmentQ.question || (qWithId.question && assignmentQ.question.trim() === qWithId.question.trim());
@@ -2390,7 +2390,7 @@ export default function App() {
       body: JSON.stringify(buildGradingRequestPayload({
         question: lockscreenQuestion
       }))
-    }).catch(() => {});
+    }).catch((err) => { console.warn('[App] async operation failed:', err?.message || err); });
   }, [showLockscreenQuiz, lockscreenQuestion?.lockscreen_id, lockscreenQuestion?.question]);
 
   const handleGradeLockscreenAnswer = async () => {
@@ -2473,7 +2473,7 @@ export default function App() {
         localStorage.removeItem('anti_current_lockscreen_user_answer');
         localStorage.removeItem('anti_current_lockscreen_grading_result');
         localStorage.removeItem('anti_current_lockscreen_qkey');
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
       if (qId) {
         try {
           await fetch(`${API_BASE}/api/lockscreen/solve`, {
@@ -2525,7 +2525,7 @@ export default function App() {
       setLockscreenQuestion(q);
       try {
         localStorage.setItem('anti_current_unsolved_lockscreen_question', JSON.stringify(q));
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
       loadQuestionAnswerState(q);
       return;
     }
@@ -2567,7 +2567,7 @@ export default function App() {
       if (q?.lockscreen_id?.startsWith(`LOCK${todayYymmdd}_`)) {
         try {
           localStorage.setItem('anti_current_unsolved_lockscreen_question', JSON.stringify(q));
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok storage access fallback
       }
       loadQuestionAnswerState(q);
     }
@@ -2596,7 +2596,7 @@ export default function App() {
             localStorage.removeItem('anti_current_unsolved_lockscreen_question');
           }
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
     }
 
     if (existingQuestion && existingQuestion.lockscreen_id?.startsWith(`LOCK${todayYymmdd}_`)) {
@@ -2736,7 +2736,7 @@ export default function App() {
         const parsed = JSON.parse(saved);
         if (parsed.width && parsed.height) return parsed;
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     const defaultWidth = Math.min(window.innerWidth - 32, 450);
     const defaultHeight = Math.min(window.innerHeight - 32, 600);
     return { width: defaultWidth, height: defaultHeight };
@@ -2749,7 +2749,7 @@ export default function App() {
         const parsed = JSON.parse(saved);
         if (typeof parsed.x === 'number' && typeof parsed.y === 'number') return parsed;
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     const w = Math.min(window.innerWidth - 32, 450);
     const h = Math.min(window.innerHeight - 32, 600);
     return { x: (window.innerWidth - w) / 2, y: (window.innerHeight - h) / 2 };
@@ -4222,7 +4222,7 @@ export default function App() {
               setRealTimeChatHistory(parsed);
               localStorage.setItem('anti_realtime_chat_history', data.value);
             }
-          } catch (e) {}
+          } catch (e) {} // anti-lens: ok storage access fallback
         }
       })
       .catch(err => console.warn('Failed to load realtime_chat_history from database:', err));
@@ -5265,7 +5265,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
     try {
       const saved = localStorage.getItem('anti_desktop_nav_open');
       if (saved !== null) return saved !== 'true';
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     return isTablet;
   });
   const tabletNavTimerRef = useRef(null);
@@ -5279,7 +5279,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
     try {
       const saved = localStorage.getItem('anti_desktop_nav_open');
       if (saved !== null) return saved === 'true';
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     return !isTablet;
   });
 
@@ -5337,7 +5337,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
         if (saved !== null) {
           setTabletNavHidden(saved !== 'true');
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
     }
   }, [selectedTopic, showExam, showFormulaExam, showTheoryExam, showAnswerSheet, isTabletScreen]);
 
@@ -5367,7 +5367,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
             setDesktopNavOpen(saved === 'true');
             return;
           }
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok storage access fallback
         setTabletNavHidden(false);
         setDesktopNavOpen(true);
       }
@@ -6123,7 +6123,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
               const parsed = JSON.parse(savedApp);
               isExamActive = !!parsed.showExam;
             }
-          } catch (e) {}
+          } catch (e) {} // anti-lens: ok storage access fallback
 
           if (isExamActive) {
             if (data.chatHistory) setChatHistory(data.chatHistory);
@@ -6192,7 +6192,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
           if (parsed.savedQuizScroll !== undefined && parsed.savedQuizScroll > 0) {
             targetScroll = parsed.savedQuizScroll;
           }
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok speculative JSON parse fallback
       }
 
       if (targetScroll === undefined || targetScroll === 0) {
@@ -6366,7 +6366,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
             try {
               selection.removeAllRanges();
               selection.addRange(lastValidRange);
-            } catch (err) {}
+            } catch (err) {} // anti-lens: ok benign DOM selection guard
           }
           return;
         }
@@ -6412,7 +6412,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
         // Save current selection range as last valid range
         try {
           lastValidRange = selection.getRangeAt(0).cloneRange();
-        } catch (err) {}
+        } catch (err) {} // anti-lens: ok benign DOM selection guard
 
         // Ignore selections in input fields, textareas, etc.
         if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
@@ -6538,7 +6538,7 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
             tutorType: isInsideRealTimeTutor ? 'realtime' : (foundQKey ? prev.tutorType : 'sidebar'),
             tableContext: tableCtx
           }));
-        } catch (err) {}
+        } catch (err) {} // anti-lens: ok non-fatal fallback guard
       }, 200); // 200ms debounce
     };
 
@@ -6776,7 +6776,7 @@ useEffect(() => {
               if (examBodyRef.current) examBodyRef.current.scrollTop = parsed.savedExamScroll;
             }, 100);
           }
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok benign DOM focus/scroll guard
       }
     }
   }, [examTopic, examQuestions]);
@@ -7682,7 +7682,7 @@ const handlePullToRefreshReload = async (mode) => {
         setIsQuizCompleting(true);
         try {
           await Promise.all(gradingPromises);
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok non-fatal fallback guard
         setIsQuizCompleting(false);
       }
 
@@ -8863,7 +8863,7 @@ const handlePullToRefreshReload = async (mode) => {
                 if (!isNaN(ts)) {
                   itemDate = new Date(ts).toISOString();
                 }
-              } catch (e) {}
+              } catch (e) {} // anti-lens: ok non-fatal fallback guard
             }
             return {
               ...img,
@@ -12891,7 +12891,7 @@ const loadFormulaImages = async () => {
           }
         });
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok non-fatal fallback guard
 
     // Filter out candidates that already exist in the table (by normalized match)
     let filteredCandidates = uniqueCandidates.filter(candidate => {
@@ -14583,7 +14583,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
         setDesktopNavOpen(nextOpen);
         try {
           localStorage.setItem('anti_desktop_nav_open', String(nextOpen));
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok storage access fallback
         return nextHidden;
       });
     } else {
@@ -14592,7 +14592,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
         setTabletNavHidden(!nextOpen);
         try {
           localStorage.setItem('anti_desktop_nav_open', String(nextOpen));
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok storage access fallback
         return nextOpen;
       });
     }

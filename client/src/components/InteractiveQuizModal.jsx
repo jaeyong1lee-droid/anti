@@ -162,7 +162,7 @@ const parseHtmlTable = (htmlStr) => {
       if (parsedJson && parsedJson.tableData && Array.isArray(parsedJson.tableData.headers) && Array.isArray(parsedJson.tableData.rows)) {
         return { headers: parsedJson.tableData.headers, rows: parsedJson.tableData.rows };
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok speculative JSON parse fallback
   }
 
   const parser = new DOMParser();

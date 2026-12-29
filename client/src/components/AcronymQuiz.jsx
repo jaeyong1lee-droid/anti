@@ -44,7 +44,7 @@ export const AcronymQuiz = React.memo(function AcronymQuiz({
           return parsed;
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok storage access fallback
     return { width: 500, height: 450 };
   });
 

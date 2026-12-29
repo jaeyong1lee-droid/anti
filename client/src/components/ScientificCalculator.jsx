@@ -565,7 +565,7 @@ export function ScientificCalculator() {
       try {
         const parsed = JSON.parse(saved);
         return { ...initial, ...parsed };
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
     }
     return initial;
   });
@@ -1797,7 +1797,7 @@ export function ScientificCalculator() {
       if (res && res !== 'Error') {
         return res;
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok incomplete math expression preview
     return '';
   }, [calcInput, calcAngleMode, variables, lastAns]);
 

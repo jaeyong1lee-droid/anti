@@ -107,7 +107,7 @@ export function createTableColumnWidthManager({
           parsedConfig = parsed;
         }
       }
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok speculative JSON parse fallback
 
     const entry = { version: 0, config: parsedConfig };
     configCache.set(key, entry);
@@ -136,7 +136,7 @@ export function createTableColumnWidthManager({
     try {
       const storage = getStorage();
       storage?.setItem?.(key, JSON.stringify(config));
-    } catch (e) {}
+    } catch (e) {} // anti-lens: ok non-fatal fallback guard
   };
 
   const invalidateTableWidthMark = (table) => {

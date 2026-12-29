@@ -23,14 +23,14 @@ export const ReadOnlyTable = React.memo(function ReadOnlyTable({
           const widths = parsed.widths || parsed;
           if (Array.isArray(widths) && widths.length === colCount) return widths;
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
     }
     const saved = typeof window !== 'undefined' ? localStorage.getItem(`anti_global_desktop_col_widths_${colCount}`) : null;
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length === colCount) return parsed;
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok storage access fallback
     }
     const isMobilePortrait = typeof window !== 'undefined' && window.innerWidth < 768 && window.innerHeight > window.innerWidth;
     return getDefaultColumnWidths(colCount, isMobilePortrait);
@@ -62,7 +62,7 @@ export const ReadOnlyTable = React.memo(function ReadOnlyTable({
             return widths;
           }
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok non-fatal fallback guard
     }
     const saved = typeof window !== 'undefined' ? localStorage.getItem(`anti_global_mobile_col_widths_${colCount}`) : null;
     if (saved && !isPopout) {
@@ -77,7 +77,7 @@ export const ReadOnlyTable = React.memo(function ReadOnlyTable({
           }
           return parsed;
         }
-      } catch (e) {}
+      } catch (e) {} // anti-lens: ok non-fatal fallback guard
     }
     const isMobilePortrait = typeof window !== 'undefined' && window.innerWidth < 768 && window.innerHeight > window.innerWidth;
     return getDefaultColumnWidths(colCount, isMobilePortrait);
@@ -91,7 +91,7 @@ export const ReadOnlyTable = React.memo(function ReadOnlyTable({
         try {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length === colCount) return parsed;
-        } catch (e) {}
+        } catch (e) {} // anti-lens: ok storage access fallback
       }
       const next = [...prev];
       if (next.length < colCount) {
@@ -221,7 +221,7 @@ export const ReadOnlyTable = React.memo(function ReadOnlyTable({
             const next = [`${newW1}px`, `${newW2}px`];
             try {
               localStorage.setItem(`anti_global_mobile_col_widths_${colCount}`, JSON.stringify(next));
-            } catch(e) {}
+            } catch(e) {} // anti-lens: ok storage access fallback
             window.dispatchEvent(new CustomEvent('globalMobileTableWidthChanged', {
               detail: { colCount, widths: next }
             }));
@@ -235,7 +235,7 @@ export const ReadOnlyTable = React.memo(function ReadOnlyTable({
             next[idx] = `${newWidth}px`;
             try {
               localStorage.setItem(`anti_global_mobile_col_widths_${colCount}`, JSON.stringify(next));
-            } catch(e) {}
+            } catch(e) {} // anti-lens: ok storage access fallback
             window.dispatchEvent(new CustomEvent('globalMobileTableWidthChanged', {
               detail: { colCount, widths: next }
             }));
@@ -260,12 +260,12 @@ export const ReadOnlyTable = React.memo(function ReadOnlyTable({
           if (tableKey) {
             try {
               localStorage.setItem(tableKey, JSON.stringify({ widths: next, tableWidth: '100%' }));
-            } catch(e) {}
+            } catch(e) {} // anti-lens: ok storage access fallback
           }
 
           try {
             localStorage.setItem(`anti_global_desktop_col_widths_${colCount}`, JSON.stringify(next));
-          } catch(e) {}
+          } catch(e) {} // anti-lens: ok storage access fallback
           window.dispatchEvent(new CustomEvent('globalDesktopTableWidthChanged', {
             detail: { colCount, widths: next }
           }));
