@@ -659,3 +659,47 @@ export function parseQuestionTable(q, topicTitle) {
 
   return { questionText, tableData, referenceTableData };
 }
+
+export const matchUserRowsToCorrectRows = (userLetters, correctRows) => {
+  if (!correctRows) return [];
+  const rowCount = correctRows.length;
+  const assignedIndices = new Set();
+  const mappedRows = Array(rowCount).fill(null);
+
+  // Phase 1: Direct matches
+  for (let rIdx = 0; rIdx < rowCount; rIdx++) {
+    const userLetter = userLetters[rIdx] || '';
+    const correctRow = correctRows[rIdx];
+    if (correctRow && correctRow.acronym === userLetter) {
+      mappedRows[rIdx] = correctRow;
+      assignedIndices.add(rIdx);
+    }
+  }
+
+  // Phase 2: Permuted matches
+  for (let rIdx = 0; rIdx < rowCount; rIdx++) {
+    if (mappedRows[rIdx] !== null) continue;
+    const userLetter = userLetters[rIdx] || '';
+    const matchIdx = correctRows.findIndex((r, cIdx) => 
+      r.acronym === userLetter && !assignedIndices.has(cIdx)
+    );
+    if (matchIdx !== -1) {
+      mappedRows[rIdx] = correctRows[matchIdx];
+      assignedIndices.add(matchIdx);
+    }
+  }
+
+  // Phase 3: Fallback for unmatched rows
+  for (let rIdx = 0; rIdx < rowCount; rIdx++) {
+    if (mappedRows[rIdx] !== null) continue;
+    const firstUnassignedIdx = correctRows.findIndex((_, cIdx) => !assignedIndices.has(cIdx));
+    if (firstUnassignedIdx !== -1) {
+      mappedRows[rIdx] = correctRows[firstUnassignedIdx];
+      assignedIndices.add(firstUnassignedIdx);
+    } else {
+      mappedRows[rIdx] = correctRows[rIdx];
+    }
+  }
+
+  return mappedRows;
+};
