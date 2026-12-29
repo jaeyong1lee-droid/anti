@@ -1,364 +1,350 @@
 {
   "schema_version": "1.0",
-  "reason": "initial baseline freeze",
-  "updated_at": "2026-11-24T22:15:10.154Z",
+  "reason": "Phase 1-4 refactor baseline ratchet refresh",
+  "updated_at": "2026-12-29T00:29:47.763Z",
   "entries": [
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 302,
+      "line": 136,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 1942,
+      "line": 305,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 2111,
+      "line": 380,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 2186,
+      "line": 1162,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 2968,
+      "line": 1243,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3044,
+      "line": 1549,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3350,
+      "line": 1613,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3414,
+      "line": 1621,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3422,
+      "line": 1721,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3522,
+      "line": 1742,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3543,
+      "line": 1790,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3591,
+      "line": 1818,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3619,
+      "line": 1925,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3726,
+      "line": 1953,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3754,
+      "line": 2020,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3821,
+      "line": 2033,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3834,
+      "line": 2044,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3845,
+      "line": 2051,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3852,
+      "line": 2104,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3873,
+      "line": 2124,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3895,
+      "line": 2168,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3939,
+      "line": 2224,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 3995,
+      "line": 2254,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 4024,
+      "line": 2287,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 4057,
+      "line": 2323,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 4090,
-      "snippet": "catch (e) {}",
-      "fingerprint": "f9af0c2f6104ce65"
-    },
-    {
-      "id": "AL-4",
-      "file": "client/src/App.jsx",
-      "line": 4186,
+      "line": 2419,
       "snippet": ".catch(() => {})",
       "fingerprint": "6f0150ee9716544c"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 4269,
+      "line": 2502,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 4321,
+      "line": 2554,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 4363,
+      "line": 2596,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 4392,
+      "line": 2625,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 4532,
+      "line": 2765,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 4545,
+      "line": 2778,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 6041,
+      "line": 4274,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 7078,
+      "line": 5317,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 7092,
+      "line": 5331,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 7150,
+      "line": 5389,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 7180,
+      "line": 5419,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 7986,
+      "line": 6172,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 8055,
+      "line": 6241,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 8229,
+      "line": 6415,
       "snippet": "catch (err) {}",
       "fingerprint": "4666538803adc61b"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 8275,
+      "line": 6461,
       "snippet": "catch (err) {}",
       "fingerprint": "4666538803adc61b"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 8401,
+      "line": 6587,
       "snippet": "catch (err) {}",
       "fingerprint": "4666538803adc61b"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 8639,
+      "line": 6825,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 9545,
+      "line": 7731,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 10732,
+      "line": 8918,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 15449,
+      "line": 12939,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 17125,
+      "line": 14615,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 17134,
+      "line": 14624,
       "snippet": "catch (e) {}",
       "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
       "file": "client/src/App.jsx",
-      "line": 19660,
+      "line": 16463,
       "snippet": "catch (err) {}",
       "fingerprint": "4666538803adc61b"
-    },
-    {
-      "id": "AL-4",
-      "file": "client/src/App.jsx",
-      "line": 30288,
-      "snippet": "catch (e) {}",
-      "fingerprint": "f9af0c2f6104ce65"
     },
     {
       "id": "AL-4",
@@ -636,7 +622,7 @@
     {
       "id": "AL-4",
       "file": "client/src/components/TopicSlidePlugin.jsx",
-      "line": 318,
+      "line": 327,
       "snippet": "catch (e) {}",
       "fingerprint": "10aebeb2a21e771b"
     },
@@ -662,270 +648,18 @@
       "fingerprint": "6ecf39d23aa0b838"
     },
     {
-      "id": "AL-4",
-      "file": "server/plugins/calculationPlugin.js",
-      "line": 329,
-      "snippet": "catch (err) {}",
-      "fingerprint": "22242c0ccd7c507d"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/configRoutes.js",
-      "line": 35,
-      "snippet": "catch (e) {}",
-      "fingerprint": "c21528aa5cdd8fe0"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/gradingRoutes.js",
-      "line": 1019,
-      "snippet": "catch (err) {}",
-      "fingerprint": "2498a7a3c363626f"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/gradingRoutes.js",
-      "line": 1458,
-      "snippet": "catch (pruneErr) {}",
-      "fingerprint": "e6d7e1466f6e5859"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/gradingRoutes.js",
-      "line": 1459,
-      "snippet": "catch (dbErr) {}",
-      "fingerprint": "f99122e2f225edf9"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/lockscreenRoutes.js",
-      "line": 165,
-      "snippet": ".catch(() => {})",
-      "fingerprint": "2749d816e8b97ad3"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/lockscreenRoutes.js",
-      "line": 202,
-      "snippet": ".catch(() => {})",
-      "fingerprint": "b1bf6efaca020b89"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/lockscreenRoutes.js",
-      "line": 459,
-      "snippet": ".catch(() => {})",
-      "fingerprint": "b1bf6efaca020b89"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/quizRoutes.js",
-      "line": 68,
-      "snippet": "catch (err) {}",
-      "fingerprint": "b9ee67005e7c5217"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/quizRoutes.js",
-      "line": 495,
-      "snippet": "catch (e) {}",
-      "fingerprint": "1ef726b1753942df"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/quizRoutes.js",
-      "line": 586,
-      "snippet": "catch (e) {}",
-      "fingerprint": "1ef726b1753942df"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/quizRoutes.js",
-      "line": 744,
-      "snippet": "catch (fbErr) {}",
-      "fingerprint": "e30beb7a1b8c6fc3"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/quizRoutes.js",
-      "line": 763,
-      "snippet": "catch (adjErr) {}",
-      "fingerprint": "7c45dc3f817d2e19"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/quizRoutes.js",
-      "line": 1643,
-      "snippet": "catch (e) {}",
-      "fingerprint": "1ef726b1753942df"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/quizRoutes.js",
-      "line": 1705,
-      "snippet": "catch (e) {}",
-      "fingerprint": "1ef726b1753942df"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/quizRoutes.js",
-      "line": 1807,
-      "snippet": "catch (e) {}",
-      "fingerprint": "1ef726b1753942df"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/routes/quizRoutes.js",
-      "line": 3858,
-      "snippet": "catch (e) {}",
-      "fingerprint": "1ef726b1753942df"
-    },
-    {
       "id": "AL-3",
       "file": "server/services/aiService.js",
-      "line": 82,
-      "snippet": "=== 'gemini-3.89-flash'",
-      "fingerprint": "b2ce9bb92a301758"
-    },
-    {
-      "id": "AL-3",
-      "file": "server/services/aiService.js",
-      "line": 134,
+      "line": 194,
       "snippet": "=== 'claude-hybrid'",
       "fingerprint": "cd540692d48687c9"
     },
     {
       "id": "AL-3",
       "file": "server/services/aiService.js",
-      "line": 266,
+      "line": 328,
       "snippet": "=== 'claude-sonnet-5-5'",
       "fingerprint": "5b2de182301323ae"
-    },
-    {
-      "id": "AL-3",
-      "file": "server/services/aiService.js",
-      "line": 611,
-      "snippet": "=== 'gemini-4-hydrogen'",
-      "fingerprint": "b62a2211f242d178"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/aiService.js",
-      "line": 100,
-      "snippet": "catch (e) {}",
-      "fingerprint": "785d2afadaca463c"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/aiService.js",
-      "line": 240,
-      "snippet": "catch (e) {}",
-      "fingerprint": "785d2afadaca463c"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/aiService.js",
-      "line": 391,
-      "snippet": "catch {}",
-      "fingerprint": "0cd52e0c1165d8d9"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/kcscService.js",
-      "line": 34,
-      "snippet": "catch (err) {}",
-      "fingerprint": "0bfed58d420b96fd"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/kcscService.js",
-      "line": 201,
-      "snippet": "catch (e) {}",
-      "fingerprint": "488426864d760a07"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/kcscService.js",
-      "line": 260,
-      "snippet": "catch (e) {}",
-      "fingerprint": "488426864d760a07"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/pastExamService.js",
-      "line": 143,
-      "snippet": "catch (e) {}",
-      "fingerprint": "0216392588072187"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/pastExamService.js",
-      "line": 427,
-      "snippet": ".catch(() => {})",
-      "fingerprint": "54d7e310965f8afe"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/pastExamService.js",
-      "line": 444,
-      "snippet": ".catch(() => {})",
-      "fingerprint": "54d7e310965f8afe"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/progressService.js",
-      "line": 81,
-      "snippet": "catch (e) {}",
-      "fingerprint": "0a78660d706b9e1a"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/wikipediaService.js",
-      "line": 38,
-      "snippet": "catch (err) {}",
-      "fingerprint": "480c192b53dfd45b"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/wikipediaService.js",
-      "line": 520,
-      "snippet": "catch (e) {}",
-      "fingerprint": "9004a861efbe4558"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/wikipediaService.js",
-      "line": 543,
-      "snippet": "catch (e) {}",
-      "fingerprint": "9004a861efbe4558"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/wikipediaService.js",
-      "line": 546,
-      "snippet": "catch (err) {}",
-      "fingerprint": "480c192b53dfd45b"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/wikipediaService.js",
-      "line": 563,
-      "snippet": "catch (e) {}",
-      "fingerprint": "9004a861efbe4558"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/wikipediaService.js",
-      "line": 644,
-      "snippet": "catch (e) {}",
-      "fingerprint": "9004a861efbe4558"
-    },
-    {
-      "id": "AL-4",
-      "file": "server/services/wikipediaService.js",
-      "line": 667,
-      "snippet": "catch (err) {}",
-      "fingerprint": "480c192b53dfd45b"
     }
   ]
 }

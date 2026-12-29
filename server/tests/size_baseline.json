@@ -1,16 +1,15 @@
 {
   "schema_version": "1.0",
-  "reason": "initial baseline freeze",
-  "updated_at": "2026-11-24T22:15:10.156Z",
+  "reason": "Phase 1-4 refactor baseline ratchet refresh",
+  "updated_at": "2026-12-29T00:29:47.768Z",
   "threshold": 1500,
   "delta_limit": 50,
   "files": {
-    "client/src/App.jsx": 30492,
+    "client/src/App.jsx": 24402,
     "client/src/components/FloatingMemorization.jsx": 2214,
     "client/src/components/ScientificCalculator.jsx": 3168,
     "client/src/components/TableQuiz.jsx": 1997,
-    "server/routes/gradingRoutes.js": 1666,
-    "server/routes/quizRoutes.js": 3931,
-    "server/routes/topicRoutes.js": 1767
+    "server/routes/gradingRoutes.js": 1545,
+    "server/routes/topicRoutes.js": 1665
   }
 }
