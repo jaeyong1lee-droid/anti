@@ -1242,8 +1242,8 @@ async function verifyPhase2Modularization() {
     assert.ok(Array.isArray(customFormulas));
   });
 
-  // 3. Table & Overview parser parity (13 geotechnical cases)
-  const { splitMarkdownRowSafe, parseMarkdownTableServer, parseOverviewContentServer } =
+  // 3. Table & Overview parser parity (16 geotechnical & security cases)
+  const { splitMarkdownRowSafe, parseMarkdownTableServer, parseAnyTableServer, parseOverviewContentServer } =
     await import(pathToFileURL(path.join(serverDir, 'utils', 'tableOverviewParser.js')).href);
   const { parseMarkdownTable: clientParseMd } =
     await import(pathToFileURL(path.resolve(serverDir, '..', 'client', 'src', 'utils', 'tableParsers.js')).href);
@@ -1308,12 +1308,34 @@ async function verifyPhase2Modularization() {
   assert.equal(t13.rows.length, 1);
   assert.equal(t13.rows[0].length, 3);
 
-  // Case 14: Inequalities preserved while known HTML tags are stripped (T3 P2 regression guard)
+  // Case 14: Inequalities preserved while known HTML tags are stripped (server + client parity)
   const t14Input = '| 항목 | 기준 |\n|---|---|\n| N치 | 10 < N 이고 M > 30 |\n| 태그 | <b>강도</b> <span class="x" data-k="1">기준</span> |\n| 범위 | $q_a < q_u$ 및 $FS > 1.5$ |';
   const t14 = parseMarkdownTableServer(t14Input);
   assert.equal(t14.rows[0][1], '10 < N 이고 M > 30');
   assert.equal(t14.rows[1][1], '강도 기준');
   assert.equal(t14.rows[2][1], '$q_a < q_u$ 및 $FS > 1.5$');
+  const t14Client = clientParseMd(t14Input).tableData;
+  assert.equal(t14Client.rows[0][1], '10 < N 이고 M > 30');
+  assert.equal(t14Client.rows[1][1], '강도 기준');
+  assert.equal(t14Client.rows[2][1], '$q_a < q_u$ 및 $FS > 1.5$');
+
+  // Case 15: parseAnyTableServer strips <th>/<td> wrappers while keeping inequalities
+  const t15Html = '<table><thead><tr><th>항목</th><th class="x">기준</th></tr></thead><tbody><tr><td>N치</td><td>10 < N 이고 M > 30</td></tr><tr><td>강도</td><td><b>10</b> MPa</td></tr></tbody></table>';
+  const t15 = parseAnyTableServer(t15Html);
+  assert.deepEqual(t15.headers, ['항목', '기준']);
+  assert.deepEqual(t15.rows, [['N치', '10 < N 이고 M > 30'], ['강도', '10 MPa']]);
+
+  // Case 16: ReDoS guard on hostile unclosed HTML tag strings (must finish << 100ms)
+  const redosStart = Date.now();
+  for (const hostile of [
+    `| a | <b${' a = '.repeat(4000)}! |`,
+    `| a | <b${' a="x"'.repeat(4000)}! |`,
+    `| a | <b${' a='.repeat(4000)}! |`
+  ]) {
+    parseMarkdownTableServer(`| 항목 | 값 |\n|---|---|\n${hostile}`);
+  }
+  const redosElapsed = Date.now() - redosStart;
+  assert.ok(redosElapsed < 200, `ReDoS guard failed: took ${redosElapsed}ms`);
 }
 
 main().catch((err) => {

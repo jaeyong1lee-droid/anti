@@ -142,7 +142,7 @@ export function normalizeMarkdownBrBoundaries(rawStr) {
   return outLines.join('\n');
 }
 
-const KNOWN_INLINE_HTML_TAG_RE = /<\/?(?:b|i|u|em|strong|span|div|p|sub|sup|font|a|small|code)(?:\s+[\w-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?)*\s*\/?>/gi;
+const KNOWN_INLINE_HTML_TAG_RE = /<\/?(?:b|i|u|em|strong|span|div|p|sub|sup|font|a|small|code|table|thead|tbody|tfoot|tr|th|td|ul|ol|li|mark|s|del|ins|kbd|hr|h[1-6]|img)(?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/gi;
 
 function cleanCellHtml(cell) {
   return String(cell || '')

@@ -330,6 +330,7 @@ export function normalizeMarkdownBrBoundaries(rawStr) {
 
 export function parseMarkdownTable(questionText) {
   if (!questionText) return null;
+  const KNOWN_HTML_TAG_RE = /<\/?(?:b|i|u|em|strong|span|div|p|sub|sup|font|a|small|code|table|thead|tbody|tfoot|tr|th|td|ul|ol|li|mark|s|del|ins|kbd|hr|h[1-6]|img)(?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/gi;
   const cleanStr = typeof questionText === 'string' ? questionText : String(questionText);
   const normalizedStr = normalizeMarkdownBrBoundaries(cleanStr);
   const lines = normalizedStr.split('\n');
@@ -342,7 +343,7 @@ export function parseMarkdownTable(questionText) {
       if (isSeparator) {
         const expectedCols = splitNaivePipes(stripOuterPipes(nextLine)).length;
         const parseRow = (l) => splitMarkdownRowSafe(l, expectedCols).map((cell) =>
-          String(cell || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').trim()
+          String(cell || '').replace(/<br\s*\/?>/gi, '\n').replace(KNOWN_HTML_TAG_RE, '').trim()
         );
 
         const headers = parseRow(lines[i]);
@@ -383,7 +384,7 @@ export function parseMarkdownTable(questionText) {
             };
 
             for (const r of dataRows) {
-              const cleanHtmlStr = (s) => String(s || '').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&').replace(/<[^>]*>/g, '').trim();
+              const cleanHtmlStr = (s) => String(s || '').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&').replace(KNOWN_HTML_TAG_RE, '').trim();
               const col0 = cleanHtmlStr(r[0]);
               const col1 = String(r[1] || '').trim();
               const col2 = String(r[2] || '').trim();
