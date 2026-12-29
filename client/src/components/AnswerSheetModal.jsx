@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Award, Calendar, ChevronDown, ChevronUp, Clock, Edit2, FileCode, FileText, List, PlusCircle, RefreshCw, Search, Trash2, UploadCloud, X } from 'lucide-react';
 import { API_BASE } from '../utils/config';
 import { extractTitleFromHtml } from '../utils/appHelpers';
@@ -67,6 +67,27 @@ export function AnswerSheetModal({
   toggleOrFocusCalculator,
   uploadingAnswersheetPdf
 }) {
+  const restoredAnswersheetRef = useRef(false);
+
+  useEffect(() => {
+    if (!showAnswerSheet) {
+      restoredAnswersheetRef.current = false;
+      return;
+    }
+    if (answersheetSplitContainerRef?.current) {
+      answersheetSplitContainerRef.current.scrollLeft = 0;
+    }
+    if (!restoredAnswersheetRef.current && answersheetQuestions?.length > 0 && answersheetBodyRef?.current) {
+      restoredAnswersheetRef.current = true;
+      const target = savedAnswersheetScroll?.current || 0;
+      if (target > 0) {
+        requestAnimationFrame(() => {
+          if (answersheetBodyRef.current) answersheetBodyRef.current.scrollTop = target;
+        });
+      }
+    }
+  }, [showAnswerSheet, answersheetQuestions?.length]);
+
   return (
     <>
       {/* ===== ESSENTIAL ANSWERSHEET STUDY MODAL ===== */}

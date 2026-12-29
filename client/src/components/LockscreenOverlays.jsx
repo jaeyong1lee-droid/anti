@@ -34,6 +34,7 @@ export function LockscreenOverlays({
   lockscreenScrollRef,
   lockscreenUserAnswer,
   realTimeTutorInputRef,
+  requestOpenRealTimeTutor,
   recentLockscreenDropdownRef,
   recentLockscreenQuestions,
   renderCardTutorChat,
@@ -579,10 +580,14 @@ export function LockscreenOverlays({
                       <button
                         type="button"
                         onClick={() => {
-                          setIsRealTimeTutorOpen(true);
-                          setTimeout(() => {
-                            realTimeTutorInputRef.current?.focus();
-                          }, 100);
+                          if (typeof requestOpenRealTimeTutor === 'function') {
+                            requestOpenRealTimeTutor();
+                          } else {
+                            setIsRealTimeTutorOpen(true);
+                            setTimeout(() => {
+                              realTimeTutorInputRef.current?.focus();
+                            }, 100);
+                          }
                         }}
                         className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors bg-transparent border-0 cursor-pointer p-1 flex items-center gap-1 font-medium active:scale-95"
                         title="실시간 AI 튜터 팝업 열기"

@@ -767,6 +767,7 @@ export const FloatingMemorization = React.memo(function FloatingMemorization({
   isVisible,
   onClose,
   focusedQuestion,
+  pendingMemoSelectIdRef,
   // Lock state props
   lockedTableIds = {},
   setLockedTableIds,
@@ -839,6 +840,46 @@ export const FloatingMemorization = React.memo(function FloatingMemorization({
   useEffect(() => {
     localStorage.setItem('anti_memorization_sub_tab', subTab);
   }, [subTab]);
+
+  useEffect(() => {
+    const applyPendingId = (id) => {
+      if (!id) return false;
+      let foundTab = null;
+      if (formulaOverviews?.some(ov => String(ov.id) === String(id))) {
+        foundTab = 'overview';
+      } else if (formulaTables?.some(t => String(t.id) === String(id))) {
+        foundTab = 'table';
+      } else if (formulaAcronyms?.some(ac => String(ac.id) === String(id))) {
+        foundTab = 'acronym';
+      } else if (formulaImages?.some(img => String(img.id) === String(id))) {
+        foundTab = 'image';
+      }
+      if (foundTab) {
+        setSubTab(foundTab);
+        setSearchQuery(id);
+        return true;
+      }
+      return false;
+    };
+
+    // Consume pending pre-open ID BEFORE focusedQuestion effect takes precedence
+    if (pendingMemoSelectIdRef?.current) {
+      const pendingId = pendingMemoSelectIdRef.current;
+      if (applyPendingId(pendingId)) {
+        pendingMemoSelectIdRef.current = null;
+      }
+    }
+
+    const handleSelectIdEvent = (e) => {
+      const id = e?.detail?.id;
+      if (id) applyPendingId(id);
+    };
+    
+    window.addEventListener('anti-memorization-select-id', handleSelectIdEvent);
+    return () => {
+      window.removeEventListener('anti-memorization-select-id', handleSelectIdEvent);
+    };
+  }, [formulaOverviews, formulaTables, formulaAcronyms, formulaImages]);
 
   useEffect(() => {
     const justOpened = isVisible && !lastVisibleRef.current;
@@ -994,34 +1035,6 @@ export const FloatingMemorization = React.memo(function FloatingMemorization({
       }
     }
   }, [isVisible, focusedQuestion, formulaAcronyms, formulaTables, formulaOverviews, formulaImages]);
-
-  useEffect(() => {
-    const handleSelectIdEvent = (e) => {
-      const { id } = e.detail;
-      if (!id) return;
-      
-      let foundTab = null;
-      if (formulaOverviews?.some(ov => String(ov.id) === String(id))) {
-        foundTab = 'overview';
-      } else if (formulaTables?.some(t => String(t.id) === String(id))) {
-        foundTab = 'table';
-      } else if (formulaAcronyms?.some(ac => String(ac.id) === String(id))) {
-        foundTab = 'acronym';
-      } else if (formulaImages?.some(img => String(img.id) === String(id))) {
-        foundTab = 'image';
-      }
-      
-      if (foundTab) {
-        setSubTab(foundTab);
-        setSearchQuery(id);
-      }
-    };
-    
-    window.addEventListener('anti-memorization-select-id', handleSelectIdEvent);
-    return () => {
-      window.removeEventListener('anti-memorization-select-id', handleSelectIdEvent);
-    };
-  }, [formulaOverviews, formulaTables, formulaAcronyms, formulaImages]);
 
   // Local editing states for cells and overviews inside the popup
   const [localActiveEditCell, setLocalActiveEditCell] = useState(null); // { tableId, type, rIdx, colIdx }

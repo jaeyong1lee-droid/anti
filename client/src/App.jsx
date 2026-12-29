@@ -1,61 +1,22 @@
 // Force deploy: 2026-07-07T23:16
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { healQuizQuestionObject, healFormulaQuestionObject, isCalculationQuestion, parseLlmJson } from './utils/latexUtils';
+import { healQuizQuestionObject, healFormulaQuestionObject, parseLlmJson } from './utils/latexUtils';
 import { compressImage, compressImageFile } from './utils/imageUtils';
-import { BufferedTextarea } from './components/BufferedInput';
-import { TutorChatComposer } from './components/TutorChatComposer';
 import { LatexRenderer } from './components/LatexRenderer';
 import { createTableColumnWidthManager } from './utils/tableColumnWidthManager';
 import { createDebouncedScrollSaver } from './utils/scrollPersistence';
-import { TableQuiz } from './components/TableQuiz';
-import { AcronymQuiz } from './components/AcronymQuiz';
-import { ReadOnlyTable } from './components/ReadOnlyTable';
 import { PopoutWindow } from './components/PopoutWindow';
-import SvgZoomModal from './components/SvgZoomModal';
-import ChartRenderer from './components/ChartRenderer';
-import DiagramSvgRenderer from './components/DiagramSvgRenderer';
-import { handleOpenHtmlAnswerPopup, getSelectionTextWithLatex, getTableScoreColorTheme, stripHtmlTagsFromRawData, isOverviewReview, isHeavyHtml, getAnswerValue, getGradingResult, getCorrectAnswerForInput, getCanonicalModelAnswer } from './utils/renderingHelpers';
-import { parseChartJson } from './utils/parseChartJson';
-import { Brain, UploadCloud, CheckCircle, Calendar, List, Activity, FileText, FileCode, Sparkles, PlusCircle, RefreshCw, RotateCcw, Trash2, Clock, ChevronDown, ChevronUp, ChevronRight, Award, BookOpen, Sigma, Layers, Info, Check, MessageSquare, Send, Save, Edit2, Search, X, Paperclip, Copy, ThumbsUp, HelpCircle, Sliders, Image, Lock, Unlock, Lightbulb, Cpu, Type, ChevronLeft, ArrowUp, ArrowDown, Presentation } from 'lucide-react';
+import { getSelectionTextWithLatex, getTableScoreColorTheme, isOverviewReview, getAnswerValue, getGradingResult, getCorrectAnswerForInput, getCanonicalModelAnswer } from './utils/renderingHelpers';
+import { Brain, CheckCircle, Calendar, List, FileText, FileCode, Sparkles, PlusCircle, RefreshCw, Trash2, Clock, ChevronRight, Award, BookOpen, Layers, Info, Check, MessageSquare, X, Copy, Image, Lock, ChevronLeft } from 'lucide-react';
 import { API_BASE } from './utils/config';
 import { safeLocalStorage, safeSessionStorage } from './utils/storage';
-import {
-  DEFAULT_STAGE_MODELS,
-  STAGE_META_LIST,
-  ALL_SELECTABLE_MODELS,
-  getModelDisplayName,
-  sanitizeSelectableModel,
-  cleanMemorizationTipText,
-  normalizeMcText,
-  getSanitizedMcAnswer,
-  formatReviewDate,
-  getSeededRandom,
-  extractTitleFromHtml,
-  getOrCreateSessionId,
-  generateRandomQuizQuestion,
-  cleanOptionText,
-  safeFetchJson
-} from './utils/appHelpers';
-import {
-  parseHtmlTable,
-  rebuildTableHtml,
-  parseOverviewContent,
-  parseAcronymContent,
-  parseMarkdownTable,
-  rebuildMarkdownTable
-} from './utils/tableParsers';
-import {
-  isNATMFlowchart,
-  isFlowchartQuestion,
-  renderQuestionContent
-} from './utils/flowchartRenderer';
+import { DEFAULT_STAGE_MODELS, getModelDisplayName, sanitizeSelectableModel, getSanitizedMcAnswer, formatReviewDate, getSeededRandom, extractTitleFromHtml, getOrCreateSessionId, generateRandomQuizQuestion, safeFetchJson } from './utils/appHelpers';
+import { parseHtmlTable, rebuildTableHtml, parseOverviewContent, parseAcronymContent, parseMarkdownTable } from './utils/tableParsers';
+import { isFlowchartQuestion } from './utils/flowchartPredicates';
 import { DraggableFloatingButton } from './components/DraggableFloatingButton';
-import { AiControlModals } from './components/AiControlModals';
 import { LockscreenOverlays } from './components/LockscreenOverlays';
-import { AnswerSheetModal } from './components/AnswerSheetModal';
-import { AiTutorSidebar } from './components/AiTutorSidebar';
 import { useStandardsManager, STANDARDS_SPECS } from './hooks/useStandardsManager';
-import { StandardsManagerModal } from './components/StandardsManagerModal';
+import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 
 export { getSanitizedMcAnswer };
 
@@ -68,6 +29,19 @@ const InteractiveQuizModal = React.lazy(() =>
   import('./components/InteractiveQuizModal').then(m => ({ default: m.InteractiveQuizModal }))
 );
 const TopicSlidePlugin = React.lazy(() => import('./components/TopicSlidePlugin'));
+const AnswerSheetModal = React.lazy(() => import('./components/AnswerSheetModal').then(m => ({ default: m.AnswerSheetModal })));
+const AiControlModals = React.lazy(() => import('./components/AiControlModals').then(m => ({ default: m.AiControlModals })));
+const StandardsManagerModal = React.lazy(() => import('./components/StandardsManagerModal').then(m => ({ default: m.StandardsManagerModal })));
+const SvgZoomModal = React.lazy(() => import('./components/SvgZoomModal'));
+const FULL_SCREEN_FALLBACK = <div className="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center text-xs font-bold text-slate-400">로딩 중...</div>;
+const FormulaExamModal = React.lazy(() => import('./components/formula/FormulaExamModal').then(m => ({ default: m.FormulaExamModal })));
+const ReviewModal = React.lazy(() => import('./components/study/ReviewModal').then(m => ({ default: m.ReviewModal })));
+const ComprehensiveExamModal = React.lazy(() => import('./components/study/ComprehensiveExamModal').then(m => ({ default: m.ComprehensiveExamModal })));
+const HtmlEditModal = React.lazy(() => import('./components/modals/HtmlEditModal').then(m => ({ default: m.HtmlEditModal })));
+const MidConfirmModals = React.lazy(() => import('./components/modals/MidConfirmModals').then(m => ({ default: m.MidConfirmModals })));
+const GlobalTutorPopups = React.lazy(() => import('./components/modals/GlobalTutorPopups').then(m => ({ default: m.GlobalTutorPopups })));
+const ExportPreQuizModals = React.lazy(() => import('./components/modals/ExportPreQuizModals').then(m => ({ default: m.ExportPreQuizModals })));
+const OverviewPromptAndPreviewModals = React.lazy(() => import('./components/modals/OverviewPromptAndPreviewModals').then(m => ({ default: m.OverviewPromptAndPreviewModals })));
 const FloatingCalculator = React.lazy(() =>
   import('./components/ScientificCalculator').then(m => ({ default: m.FloatingCalculator }))
 );
@@ -2847,43 +2821,20 @@ export default function App() {
     }).catch(err => console.warn('Failed to sync realtime_chat_history to db:', err));
   }, [realTimeChatHistory]);
 
-  const [isInitialChatMount, setIsInitialChatMount] = useState(true);
-
+  // Unified focus-request counter for RealTimeTutorModal (R2/R3: avoids stale focus on plain opens)
+  const [realTimeTutorFocusReq, setRealTimeTutorFocusReq] = useState(0);
+  const requestOpenRealTimeTutor = useCallback(() => {
+    setIsRealTimeTutorOpen(true);
+    setRealTimeTutorFocusReq(prev => prev + 1);
+  }, []);
+  const handleConsumeRealTimeTutorFocus = useCallback(() => {
+    setRealTimeTutorFocusReq(0);
+  }, []);
   const handleRealTimeChatScroll = (e) => {
     if (e.target) {
       localStorage.setItem('anti_realtime_chat_scroll', e.target.scrollTop);
     }
   };
-
-  useEffect(() => {
-    if (realTimeChatBodyRef.current) {
-      if (isInitialChatMount) {
-        const saved = localStorage.getItem('anti_realtime_chat_scroll');
-        if (saved !== null) {
-          setTimeout(() => {
-            if (realTimeChatBodyRef.current) {
-              realTimeChatBodyRef.current.scrollTop = parseFloat(saved);
-            }
-          }, 100);
-        } else {
-          setTimeout(() => {
-            if (realTimeChatBodyRef.current) {
-              realTimeChatBodyRef.current.scrollTop = realTimeChatBodyRef.current.scrollHeight;
-            }
-          }, 100);
-        }
-        setIsInitialChatMount(false);
-        return;
-      }
-
-      const history = realTimeChatHistory || [];
-      if (history.length > 0 && history[history.length - 1].role === 'model') {
-        scrollToLastTutorResponse(realTimeChatBodyRef.current);
-      } else {
-        realTimeChatBodyRef.current.scrollTop = realTimeChatBodyRef.current.scrollHeight;
-      }
-    }
-  }, [realTimeChatHistory, isRealTimeChatLoading, isInitialChatMount]);
 
   // AI History Tracking States
   const [aiHistory, setAiHistory] = useState(() => {
@@ -5755,6 +5706,9 @@ const syncQuestionsWithAcronyms = (questions, formulaAcronyms) => {
   const handleComposerPasteImage = useCallback((e) => reviewActionsRef.current.handlePasteImage(e), []);
   const handleCloseFloatingCalculator = useCallback(() => setShowFloatingCalculator(false), []);
   const handleCloseFloatingMemorization = useCallback(() => setShowFloatingMemorization(false), []);
+  const hasOpenedCalcRef = useRef(false);
+  const hasOpenedMemorizationRef = useRef(false);
+  const pendingMemoSelectIdRef = useRef(null);
 
   const quizScrollSaverRef = useRef(null);
   if (!quizScrollSaverRef.current) {
@@ -6901,7 +6855,7 @@ useEffect(() => {
             tutorAnswers,
             tutorInputText,
             chatHistory,
-            savedQuizScroll: quizBodyRef.current?.scrollTop || 0
+            savedQuizScroll: quizBodyRef.current ? quizBodyRef.current.scrollTop : (savedQuizScroll.current || 0)
           })
         })
           .then(res => res.json())
@@ -6941,7 +6895,7 @@ useEffect(() => {
             tutorAnswers,
             tutorInputText,
             chatHistory,
-            savedExamScroll: examBodyRef.current?.scrollTop || 0
+            savedExamScroll: examBodyRef.current ? examBodyRef.current.scrollTop : (savedExamScroll.current || 0)
           })
         }).catch(e => console.warn('종합평가 세션 자동 동기화 실패:', e));
       }, 5000); // 5-second debounce to prevent spamming server on rapid clicks
@@ -7003,7 +6957,7 @@ useEffect(() => {
         tutorAnswers: finalTutorAnswers,
         tutorInputText: finalTutorInputText,
         isResetAction,
-        savedQuizScroll: quizBodyRef.current?.scrollTop || 0
+        savedQuizScroll: quizBodyRef.current ? quizBodyRef.current.scrollTop : (savedQuizScroll.current || 0)
       };
 
       if (isResetAction || questionsStr !== syncedQuestionsRef.current || (overrideData && overrideData.questions !== undefined)) {
@@ -7055,7 +7009,7 @@ useEffect(() => {
           tutorAnswers: finalExamTutorAnswers,
           tutorInputText: finalExamTutorInputText,
           chatHistory: finalExamChatHistory,
-          savedExamScroll: examBodyRef.current?.scrollTop || 0
+          savedExamScroll: examBodyRef.current ? examBodyRef.current.scrollTop : (savedExamScroll.current || 0)
         })
       };
       if (isUnloading) {
@@ -8626,12 +8580,6 @@ const handlePullToRefreshReload = async (mode) => {
     setEditImages(prev => prev.filter(img => img.id !== id));
   };
 
-  useEffect(() => {
-    if (showHtmlEditModal && !loadingHtmlCode && editHtmlTextareaRef.current) {
-      editHtmlTextareaRef.current.focus();
-      editHtmlTextareaRef.current.select();
-    }
-  }, [showHtmlEditModal, loadingHtmlCode]);
 
   // Delete specific Topic (includes prompt safety confirm)
   const handleDeleteTopic = async (topicId, topicTitle) => {
@@ -9499,7 +9447,7 @@ ${item.intuitive || ''}
             tutorAnswers: tutorAnswersRef.current,
             tutorInputText: tutorInputTextRef.current,
             chatHistory: chatHistoryRef.current,
-            savedQuizScroll: quizBodyRef.current?.scrollTop || 0
+            savedQuizScroll: quizBodyRef.current ? quizBodyRef.current.scrollTop : (savedQuizScroll.current || 0)
           })
         }).catch(e => console.warn('복습 세션 즉시 동기화 실패:', e));
       }
@@ -9540,7 +9488,7 @@ ${item.intuitive || ''}
             tutorAnswers: tutorAnswersRef.current,
             tutorInputText: tutorInputTextRef.current,
             chatHistory: chatHistoryRef.current,
-            savedExamScroll: examBodyRef.current?.scrollTop || 0
+            savedExamScroll: examBodyRef.current ? examBodyRef.current.scrollTop : (savedExamScroll.current || 0)
           })
         }).catch(e => console.warn('종합평가 세션 즉시 동기화 실패:', e));
       }
@@ -9723,7 +9671,7 @@ ${item.intuitive || ''}
             examRevealed: newRevealed, 
             examAnswers: newAnswers, 
             examTopic,
-            savedExamScroll: examBodyRef.current?.scrollTop || 0 
+            savedExamScroll: examBodyRef.current ? examBodyRef.current.scrollTop : (savedExamScroll.current || 0) 
           })
         }).catch(e => console.warn('종합평가 세션 동기화 실패:', e));
         
@@ -9766,7 +9714,7 @@ ${item.intuitive || ''}
             examRevealed, 
             examAnswers, 
             examTopic,
-            savedExamScroll: examBodyRef.current?.scrollTop || 0 
+            savedExamScroll: examBodyRef.current ? examBodyRef.current.scrollTop : (savedExamScroll.current || 0) 
           })
         }).catch(e => console.warn('종합평가 세션 동기화 실패:', e));
         
@@ -9941,7 +9889,7 @@ ${item.intuitive || ''}
         examRevealed: newRevealed, 
         examAnswers: newAnswers, 
         examTopic,
-        savedExamScroll: examBodyRef.current?.scrollTop || 0 
+        savedExamScroll: examBodyRef.current ? examBodyRef.current.scrollTop : (savedExamScroll.current || 0) 
       })
     }).catch(e => console.warn('종합평가 세션 동기화 실패:', e));
 
@@ -10137,7 +10085,7 @@ ${item.intuitive || ''}
               examRevealed: nextExamRevealed, 
               examAnswers: nextExamAnswers, 
               examTopic,
-              savedExamScroll: examBodyRef.current?.scrollTop || 0 
+              savedExamScroll: examBodyRef.current ? examBodyRef.current.scrollTop : (savedExamScroll.current || 0) 
             })
           }).catch(e => console.warn('종합평가 세션 동기화 실패:', e));
         }
@@ -10267,7 +10215,7 @@ ${item.intuitive || ''}
                 examRevealed, 
                 examAnswers, 
                 examTopic,
-                savedExamScroll: examBodyRef.current?.scrollTop || 0 
+                savedExamScroll: examBodyRef.current ? examBodyRef.current.scrollTop : (savedExamScroll.current || 0) 
               })
             }).catch(e => console.warn('종합평가 세션 동기화 실패:', e));
             return updated;
@@ -11345,7 +11293,7 @@ ${item.intuitive || ''}
             tutorAnswers: tutorAnswersRef.current,
             tutorInputText: tutorInputTextRef.current,
             chatHistory: updatedChatHistory,
-            savedExamScroll: examBodyRef.current?.scrollTop || 0
+            savedExamScroll: examBodyRef.current ? examBodyRef.current.scrollTop : (savedExamScroll.current || 0)
           })
         }).catch(e => console.warn('종합평가 세션 즉시 동기화 실패:', e));
       }
@@ -11366,7 +11314,7 @@ ${item.intuitive || ''}
             tutorAnswers: tutorAnswersRef.current,
             tutorInputText: tutorInputTextRef.current,
             chatHistory: updatedChatHistory,
-            savedQuizScroll: quizBodyRef.current?.scrollTop || 0
+            savedQuizScroll: quizBodyRef.current ? quizBodyRef.current.scrollTop : (savedQuizScroll.current || 0)
           })
         }).catch(e => console.warn('복습 세션 즉시 동기화 실패:', e));
       }
@@ -11856,7 +11804,7 @@ const handleDragAiSubmit = (forcedQuestion = null) => {
         setExamRevealed(d.examRevealed || {});
         setExamAnswers(d.examAnswers || {});
         setExamTopic(d.examTopic || { title: '전체 토픽 통합 종합평가' });
-        if (d.savedExamScroll) savedExamScroll.current = d.savedExamScroll;
+        savedExamScroll.current = d.savedExamScroll || 0;
         if (d.tableAnswers) setExamTableAnswers(d.tableAnswers);
         if (d.tableGradingResults) setExamTableGradingResults(d.tableGradingResults);
         if (d.chatHistory) setChatHistory(d.chatHistory);
@@ -11895,6 +11843,7 @@ const handleDragAiSubmit = (forcedQuestion = null) => {
         setExamTableGradingResults({});
         setShowAnswersState({});
         setExamShowAnswersState({});
+        savedExamScroll.current = 0;
       }
     } catch (e) {
       console.warn('서버 세션 확인 실패, 로컬 상태를 사용합니다:', e);
@@ -11920,6 +11869,7 @@ const handleDragAiSubmit = (forcedQuestion = null) => {
       count = 40;
     }
 
+    savedExamScroll.current = 0;
     setExamTopic({ title: '전체 토픽 통합 종합평가' });
     setExamQuestions([]);
     setExamRevealed({});
@@ -13859,6 +13809,22 @@ const handleOpenAnswerSheet = async () => {
     loadTheoryQuestions().catch(e => console.warn('서버 이론유도 사전로딩 실패:', e));
   }, []);
 
+  useEffect(() => {
+    const bufferSelectId = (e) => {
+      const id = e?.detail?.id;
+      if (!id) return;
+      const sid = String(id);
+      const valid =
+        formulaOverviews?.some(ov => String(ov.id) === sid) ||
+        formulaTables?.some(t => String(t.id) === sid) ||
+        formulaAcronyms?.some(ac => String(ac.id) === sid) ||
+        formulaImages?.some(img => String(img.id) === sid);
+      if (valid) pendingMemoSelectIdRef.current = id;
+    };
+    window.addEventListener('anti-memorization-select-id', bufferSelectId);
+    return () => window.removeEventListener('anti-memorization-select-id', bufferSelectId);
+  }, [formulaOverviews, formulaTables, formulaAcronyms, formulaImages]);
+
   // ── 필수공식 및 이론유도 오픈 상태 브라우저 새로고침 영구 유지 연동
   useEffect(() => {
     localStorage.setItem('anti_show_formula_exam', showFormulaExam ? 'true' : 'false');
@@ -14717,6 +14683,8 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
   const isFloatingOverlayVisible = !!(showFormulaExam || showAnswerSheet || selectedTopic !== null || showExam);
   const isFloatingCalcOpen = showFloatingCalculator && isFloatingOverlayVisible;
   const isFloatingMemoOpen = showFloatingMemorization && isFloatingOverlayVisible;
+  if (isFloatingCalcOpen) hasOpenedCalcRef.current = true;
+  if (isFloatingMemoOpen) hasOpenedMemorizationRef.current = true;
 
   const isDesktopNavOpen = isTabletScreen
     ? !tabletNavHidden
@@ -14756,6 +14724,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
         lockscreenScrollRef={lockscreenScrollRef}
         lockscreenUserAnswer={lockscreenUserAnswer}
         realTimeTutorInputRef={realTimeTutorInputRef}
+        requestOpenRealTimeTutor={requestOpenRealTimeTutor}
         recentLockscreenDropdownRef={recentLockscreenDropdownRef}
         recentLockscreenQuestions={recentLockscreenQuestions}
         renderCardTutorChat={renderCardTutorChat}
@@ -16108,2270 +16077,240 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
       </main>
       )}
 
-      {/* ===== HTML 원문수정 모달 ===== */}
       {showHtmlEditModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slateCustom-900 border border-slate-800/80 rounded-2xl w-full max-w-4xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800/60">
-              <div className="flex items-center gap-2">
-                <FileCode className="text-amber-400" size={20} />
-                <h3 className="text-base font-bold text-white truncate max-w-lg">
-                  HTML 원문 수정 - <span className="text-slate-300">{editingHtmlTopicTitle}</span>
-                </h3>
-              </div>
-              <button 
-                onClick={() => setShowHtmlEditModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 p-6 overflow-y-auto flex flex-col gap-4">
-              {loadingHtmlCode ? (
-                <div className="flex flex-col items-center justify-center py-20 gap-3">
-                  <RefreshCw className="text-amber-400 animate-spin" size={32} />
-                  <p className="text-sm text-slate-400 font-medium">원본 HTML 코드를 불러오는 중입니다...</p>
-                </div>
-              ) : (
-                <div className="flex-1 flex flex-col gap-5 min-h-[450px]">
-                  {/* 계산문제의 경우 스샷 업로드 및 관리 영역 추가 */}
-                  {editingHtmlTopicCategory === '계산' && (
-                    <div className="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 flex flex-col gap-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                          <Image size={14} className="text-amber-400" />
-                          스마트 복습용 문제 그림 / 스크린샷 관리
-                        </span>
-                        <label className="px-3 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 text-amber-400 border border-amber-500/30 text-[10px] font-black cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95">
-                          그림 추가
-                          <input 
-                            type="file" 
-                            multiple 
-                            accept="image/*" 
-                            onChange={handleEditImageUpload} 
-                            className="hidden" 
-                          />
-                        </label>
-                      </div>
-
-                      {/* 이미지 프리뷰 그리드 */}
-                      {editImages.length === 0 ? (
-                        <div className="text-center py-6 text-xs text-slate-500 border border-dashed border-slate-800 rounded-lg">
-                          등록된 그림이 없습니다. [그림 추가] 버튼을 눌러 스크린샷을 등록할 수 있습니다.
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
-                          {editImages.map((img, idx) => (
-                            <div key={img.id} className="relative aspect-video rounded-lg overflow-hidden border border-slate-800 group hover:border-amber-500/50 bg-slate-900 flex items-center justify-center">
-                              <img src={img.src} alt={`스샷 ${idx + 1}`} className="max-w-full max-h-full object-contain" />
-                              <button
-                                onClick={() => removeEditImage(img.id)}
-                                className="absolute top-1 right-1 p-1 bg-red-950/80 border border-red-500/30 text-red-400 rounded-lg hover:bg-red-900 transition-colors shadow-lg cursor-pointer"
-                                title="이 스샷 삭제"
-                              >
-                                <Trash2 size={10} />
-                              </button>
-                              <span className="absolute bottom-1 left-1 px-1 py-0.5 bg-black/60 text-[8px] text-slate-300 rounded font-medium">
-                                {img.type === 'existing' ? '기존' : '새 스샷'}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex-1 flex flex-col min-h-[300px]">
-                    <label className="block text-xs font-bold text-slate-400 mb-2 uppercase tracking-wider">
-                      HTML 소스 코드
-                    </label>
-                    <textarea
-                      ref={editHtmlTextareaRef}
-                      value={editingHtmlCode}
-                      onChange={(e) => setEditingHtmlCode(e.target.value)}
-                      className="flex-1 w-full bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs font-mono text-slate-300 focus:outline-none focus:border-amber-500/50 resize-none overflow-y-auto scrollbar-none"
-                      placeholder="HTML 코드를 여기에 입력하세요..."
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-slate-800/60 flex items-center justify-end gap-3 bg-slateCustom-950/40">
-              <button
-                onClick={() => setShowHtmlEditModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-all duration-200 cursor-pointer"
-              >
-                취소
-              </button>
-              <button
-                onClick={handleSaveHtmlEdit}
-                disabled={loadingHtmlCode || savingHtmlCode}
-                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold transition-all duration-200 cursor-pointer flex items-center gap-1.5 hover:scale-105 active:scale-95"
-              >
-                {savingHtmlCode ? (
-                  <>
-                    <RefreshCw className="animate-spin" size={13} />
-                    저장 중...
-                  </>
-                ) : (
-                  <>
-                    <Save size={13} />
-                    수정 완료
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ChunkErrorBoundary onClose={() => setShowHtmlEditModal(false)}>
+          <React.Suspense fallback={null}>
+            <HtmlEditModal
+              editHtmlTextareaRef={editHtmlTextareaRef}
+              editImages={editImages}
+              editingHtmlCode={editingHtmlCode}
+              editingHtmlTopicCategory={editingHtmlTopicCategory}
+              editingHtmlTopicTitle={editingHtmlTopicTitle}
+              handleEditImageUpload={handleEditImageUpload}
+              handleSaveHtmlEdit={handleSaveHtmlEdit}
+              loadingHtmlCode={loadingHtmlCode}
+              removeEditImage={removeEditImage}
+              savingHtmlCode={savingHtmlCode}
+              setEditingHtmlCode={setEditingHtmlCode}
+              setShowHtmlEditModal={setShowHtmlEditModal}
+              showHtmlEditModal={showHtmlEditModal}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
 
-      {/* ===== 복습 모달 (종합평가 스타일) ===== */}
       {selectedTopic && (
-        <div 
-          onTouchStart={handleSwipeTouchStart}
-          onTouchEnd={(e) => handleSwipeTouchEnd(e, reviewMobileTab, setReviewMobileTab)}
-          className={`fixed inset-y-0 right-0 left-0 z-50 bg-slate-950 flex flex-col ${isDesktop ? 'pc-enlarged-text' : ''} overflow-hidden scrollbar-none-mobile`}
-          style={{
-            paddingLeft: isTabletScreen 
-              ? (tabletNavHidden ? '12px' : '144px')
-              : (isDesktop ? (isDesktopNavOpen ? '144px' : '0px') : '0px'),
-            transition: 'padding-left 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-          }}
-        >
-          {isSavingSession && (
-            <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-md z-[100] flex flex-col items-center justify-center gap-3">
-              <svg className="animate-spin h-10 w-10 text-violet-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-              </svg>
-              <span className="text-sm font-black text-slate-200">풀이 상태 저장 중...</span>
-            </div>
-          )}
-
-
-{/* Main Layout Area */}
-          <div className="flex-1 flex flex-row min-h-0 w-full overflow-hidden">
-            {/* Layout Split Container (Mobile Portrait: Tab toggle, Mobile Landscape / PC: Side-by-Side) */}
-            <div 
-              ref={reviewSplitContainerRef}
-              className={`flex-1 flex flex-row overflow-x-hidden overflow-y-hidden min-h-0 w-full scrollbar-none`}
-            >
-
-              {/* Left: Quiz Wrapper (Takes 50% width on Mobile Landscape, 60% on Desktop) */}
-              <div 
-                className={`shrink-0 md:shrink min-w-0 snap-start h-full relative overflow-hidden flex flex-col items-center bg-slateCustom-900/30 ${
-                  isMobileLandscape
-                    ? 'w-1/2 flex-1 border-r border-slate-800/80'
-                    : isDesktop
-                    ? 'w-full md:flex-1'
-                    : `w-full ${reviewMobileTab !== 'list' ? 'hidden' : ''}`
-                }`}
-              >
-          {/* Review Header */}
-          <div className="relative w-full flex flex-col items-stretch justify-start px-2 md:px-5 pt-3 pb-3 md:pt-4 md:pb-4 bg-slateCustom-950 border-b border-violet-500/20 flex-shrink-0 gap-3 md:gap-3.5 ">
-            <div className="flex items-center justify-between gap-3 min-w-0 w-full px-2.5 md:px-1">
-              <div className="flex items-center gap-2.5 min-w-0">
-                {/* ID와 아이콘을 제목 왼쪽으로 밀착 연동 */}
-                <div className="flex items-center gap-1.5 select-none shrink-0">
-                  <span className="text-[10px] font-black text-white select-none shrink-0 border border-slate-700 bg-slate-900/80 px-1.5 py-0.5 rounded-md">
-                    {String(selectedTopic.id || 0).padStart(2, '0')} - {selectedTopic.review_round === 99 || selectedTopic.isBonus ? '약점01' : String(selectedTopic.review_round || 0).padStart(2, '0')}
-                  </span>
-                  <Brain className="w-4 h-4 text-violet-400 shrink-0" />
-                </div>
-                <h3 className="font-bold text-white text-xl sm:text-2xl truncate sm:whitespace-normal" title={selectedTopic.title}>
-                  {selectedTopic.title}
-                </h3>
-              </div>
-              {selectedTopic && (
-                <div className="flex items-center gap-2 select-none shrink-0">
-                  <button
-                    onClick={async () => {
-                      showNotification('서버에 현재 진행 상황을 저장합니다...', 'info');
-                      await forceSaveActiveSessions(false, true);
-                      showNotification('저장 완료!', 'success');
-                    }}
-                    className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 hover:text-white text-slate-350 transition-all duration-200 cursor-pointer active:scale-95 text-[11px] font-black"
-                    title="클라우드 동기화: 현재 진행 상황을 서버에 저장합니다."
-                  >
-                    <span>SAVE</span>
-                  </button>
-                  <button
-                    onClick={async () => {
-                      showNotification('서버에서 최신 복습 세션을 불러옵니다...', 'info');
-                      await refreshActiveReviewSession(true);
-                      showNotification('동기화 완료!', 'success');
-                    }}
-                    className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 hover:text-white text-slate-350 transition-all duration-200 cursor-pointer active:scale-95 text-[11px] font-black"
-                    title="클라우드 동기화: 다른 기기에서 풀던 진행 상황을 서버에서 불러옵니다."
-                  >
-                    <span>LOAD</span>
-                  </button>
-                  <span className="text-xs sm:text-sm font-black text-amber-400 whitespace-nowrap" style={{ textShadow: '0 0 12px rgba(245, 158, 11, 0.3)' }}>
-                    {getDisplayReviewScore()} / 100점
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 w-full md:justify-end border-t border-slate-800/40 md:border-t-0 pt-3 md:pt-1 md:hidden">
-              <button
-                disabled={isSavingSession}
-                onClick={() => { 
-                  savedQuizScroll.current = quizBodyRef.current?.scrollTop || 0;
-                  flushQuizScrollSave();
-                  setSelectedTopic(null); 
-                }}
-                className="flex-1 md:flex-none px-2 md:px-5 py-2 md:py-2.5 bg-slateCustom-900 text-slate-300 hover:text-white border border-slate-800 hover:bg-slate-800/50 rounded-xl text-[11px] sm:text-xs md:text-sm font-black transition-all duration-200 cursor-pointer active:scale-95 text-center whitespace-nowrap min-w-0"
-                title={selectedTopic?.isReadOnly ? "화면 닫기" : "화면만 숨김 (재개 시 문제 유지)"}
-              >
-                닫기
-              </button>
-              {selectedTopic.pdf_name && !(selectedTopic.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_')) && (
-                <button
-                  onClick={handleOpenOriginalReport}
-                  className="flex-1 md:flex-none px-2 md:px-5 py-2 md:py-2.5 bg-violet-950/80 hover:bg-violet-900 text-violet-300 hover:text-white border border-violet-500/40 rounded-xl text-[11px] sm:text-xs md:text-sm font-black tracking-tight transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center whitespace-nowrap min-w-0"
-                  title="원본 보고서 파일(HTML/PDF) 팝업 열기"
-                >
-                  <span className="whitespace-nowrap">원</span>
-                </button>
-              )}
-              {selectedTopic && (
-                <>
-                  <button
-                    onClick={async () => {
-                      showNotification('서버에 현재 진행 상황을 저장합니다...', 'info');
-                      await forceSaveActiveSessions(false, true);
-                      showNotification('저장 완료!', 'success');
-                    }}
-                    className="flex-1 md:flex-none px-2 md:px-5 py-2 md:py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-350 hover:text-white border border-slate-700/40 rounded-xl text-[11px] sm:text-xs md:text-sm font-black tracking-tight transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center whitespace-nowrap min-w-0"
-                    title="클라우드 동기화: 현재 진행 상황을 서버에 저장합니다."
-                  >
-                    <span className="whitespace-nowrap">SAVE</span>
-                  </button>
-                  <button
-                    onClick={async () => {
-                      showNotification('서버에서 최신 복습 세션을 불러옵니다...', 'info');
-                      await refreshActiveReviewSession(true);
-                      showNotification('동기화 완료!', 'success');
-                    }}
-                    className="flex-1 md:flex-none px-2 md:px-5 py-2 md:py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-350 hover:text-white border border-slate-700/40 rounded-xl text-[11px] sm:text-xs md:text-sm font-black tracking-tight transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center whitespace-nowrap min-w-0"
-                    title="클라우드 동기화: 다른 기기에서 풀던 진행 상황을 서버에서 불러옵니다."
-                  >
-                    <span className="whitespace-nowrap">LOAD</span>
-                  </button>
-                </>
-              )}
-              {selectedTopic && (
-                <div className="relative flex-1 md:flex-none flex">
-                  <button
-                    onClick={() => setShowMobileReviewMemoryPopup(prev => !prev)}
-                    className="w-full px-2 md:px-5 py-2 md:py-2.5 bg-slateCustom-900 text-violet-400 hover:text-violet-300 border border-slate-800 hover:bg-slate-800/50 rounded-xl text-[11px] sm:text-xs md:text-sm font-black tracking-tight transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center whitespace-nowrap min-w-0"
-                    title="두문자 또는 개요 생성 팝업 열기"
-                  >
-                    <span className="whitespace-nowrap">두·개</span>
-                  </button>
-                  {showMobileReviewMemoryPopup && (
-                    <>
-                      <div className="fixed inset-0 z-[200]" onClick={() => setShowMobileReviewMemoryPopup(false)} />
-                      <div className="absolute right-0 top-full mt-1.5 z-[201] bg-slate-900 border border-slate-700/60 rounded-xl shadow-2xl overflow-hidden min-w-[110px] animate-fadeIn">
-                        <button
-                          onClick={() => { setShowMobileReviewMemoryPopup(false); handleAcronymPromptRequest(); }}
-                          className="flex items-center justify-center gap-2 w-full px-4 py-2.5 text-xs font-black text-emerald-400 hover:bg-emerald-950/40 hover:text-emerald-300 transition-colors cursor-pointer"
-                        >
-                          <span>두문자</span>
-                        </button>
-                        <div className="h-px bg-slate-800" />
-                        <button
-                          onClick={() => { setShowMobileReviewMemoryPopup(false); handleOverviewPromptRequest(); }}
-                          className="flex items-center justify-center gap-2 w-full px-4 py-2.5 text-xs font-black text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 transition-colors cursor-pointer"
-                        >
-                          <span>개요</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-              {selectedTopic && !(selectedTopic.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_')) && (() => {
-                const isSlideGen = !!generatingSlideTopicIds[String(selectedTopic.id)];
-                return (
-                  <button
-                    onClick={() => handleOpenTopicSlides(selectedTopic.id, selectedTopic.title)}
-                    className={`flex-1 md:flex-none px-2 md:px-4 py-2 md:py-2.5 ${
-                      isSlideGen
-                        ? 'bg-amber-500/30 text-amber-200 border-amber-400 animate-pulse'
-                        : 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 text-amber-300 hover:text-white border border-amber-500/40'
-                    } rounded-xl text-[11px] sm:text-xs md:text-sm font-black tracking-tight transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 shadow-md`}
-                    title={isSlideGen ? "백그라운드에서 5장 슬라이드 작성 중... (클릭하여 현황 확인)" : "토픽 5장 슬라이드 자료(NotebookLM PPT) 보기"}
-                  >
-                    {isSlideGen ? (
-                      <RefreshCw size={15} className="text-amber-400 animate-spin flex-shrink-0" />
-                    ) : (
-                      <Presentation size={15} className="text-amber-400 flex-shrink-0" />
-                    )}
-                    <span className="whitespace-nowrap">{isSlideGen ? 'PPT ⏳작성중' : 'PPT'}</span>
-                  </button>
-                );
-              })()}
-              {selectedTopic && isDesktop && (
-                <button
-                  onClick={() => setShowAiHistoryModal(true)}
-                  className="flex-1 md:flex-none px-2 md:px-5 py-2 md:py-2.5 bg-slate-900/80 hover:bg-slate-850 text-slate-300 hover:text-white border border-slate-700/40 rounded-xl text-[11px] sm:text-xs md:text-sm font-black tracking-tight transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center whitespace-nowrap min-w-0"
-                  title="AI 작업 이력 및 자가검증 교정 로그를 조회합니다."
-                >
-                  <span className="whitespace-nowrap">ai</span>
-                </button>
-              )}
-              {selectedTopic && (
-                <button
-                  type="button"
-                  onClick={handleTogglePreferredModel}
-                  className="flex-1 md:flex-none px-2 md:px-5 py-2 md:py-2.5 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-500/40 rounded-xl text-[11px] sm:text-xs md:text-sm font-black tracking-tight transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center whitespace-nowrap min-w-0 select-none shadow-md"
-                  title="단계별 API 모델 설정 (Claude / 3.5 Lite · 3.8 Flash · 4 Hydrogen · Helium · 4 Neon · 4 Carbon)"
-                >
-                  <span className="whitespace-nowrap">API</span>
-                </button>
-              )}
-              {selectedTopic && (
-                <button
-                onClick={async () => { 
-                  if (selectedTopic?.id) {
-                    const deleteUrl = selectedTopic.schedule_id
-                      ? `${API_BASE}/api/session/review/topic/${selectedTopic.id}?scheduleId=${selectedTopic.schedule_id}`
-                      : `${API_BASE}/api/session/review/topic/${selectedTopic.id}`;
-                    try {
-                      await fetch(deleteUrl, { method: 'DELETE' });
-                    } catch (e) {
-                      console.warn('세션 초기화 실패:', e);
-                    }
-
-                    // Complete purge of all related localStorage keys for this topic/schedule
-                    const activeSid = reviewSessionId || getOrCreateSessionId(selectedTopic?.id, selectedTopic?.schedule_id, selectedTopic?.review_round);
-                    const sId = selectedTopic.schedule_id;
-                    try {
-                      const deleteUrl = `${API_BASE}/api/session/review/topic/${selectedTopic.id}`;
-                      fetch(deleteUrl, { method: 'DELETE' }).catch(e => console.warn('복습 세션 서버 삭제 실패:', e));
-
-                      const keysToRemove = [];
-                      for (let i = 0; i < localStorage.length; i++) {
-                        const k = localStorage.key(i);
-                        if (k && (k.includes(String(selectedTopic.id)) || (sId && k.includes(String(sId))))) {
-                          keysToRemove.push(k);
-                        }
-                      }
-                      keysToRemove.forEach(k => localStorage.removeItem(k));
-                    } catch (err) {}
-                    localStorage.removeItem(`anti_review_progress_${selectedTopic.id}_${activeSid}`);
-                    localStorage.removeItem(`anti_review_progress_${selectedTopic.id}`);
-                  }
-                  localStorage.removeItem('anti_last_active_review');
-                  setLastActiveReview(null);
-                  setSelectedTopic(null);
-                    setAiQuestions([]);
-                    setRevealedQuestions({});
-                    setSelectedAnswers({});
-                    setOpenSections({});
-                    setReviewOptionExplanations({});
-                    setTableAnswers({});
-                    setTableGradingResults({});
-                    setTutorAnswers({});
-                    setTutorInputText({});
-                    setShowAnswersState({});
-                    setExamShowAnswersState({});
-                    setChatHistory([]);
-                    setIsFallback(false);
-                    setAiError('');
-                    lastQuizTopicId.current = null; 
-                    lastQuizScheduleId.current = null; 
-                  }}
-                  className="flex-1 md:flex-none px-2 md:px-5 py-2 md:py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 rounded-xl text-[11px] sm:text-xs md:text-sm font-black transition-all duration-200 cursor-pointer active:scale-95 text-center whitespace-nowrap min-w-0"
-                  title="문제 초기화 (재개 시 새 문제 생성)"
-                >
-                  종료
-                </button>
-              )}
-            </div>
-          </div>
-              <div 
-                ref={quizBodyRef}
-                onScroll={(e) => {
-                  const currentTop = e.currentTarget.scrollTop;
-                  savedQuizScroll.current = currentTop;
-                  if (selectedTopic && currentTop > 0) {
-                    const key = selectedTopic.schedule_id 
-                      ? `anti_review_progress_sched_${selectedTopic.schedule_id}`
-                      : `anti_review_progress_${selectedTopic.id}`;
-                    quizScrollSaverRef.current?.schedule(key, currentTop);
-                  }
-                }}
-                onMouseDown={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const clickX = e.clientX - rect.left;
-                  if (clickX > e.currentTarget.clientWidth) {
-                    const now = Date.now();
-                    if (now - lastQuizScrollbarClickTime.current < 400) {
-                      scrollToLastSolvedQuestion(false);
-                    }
-                    lastQuizScrollbarClickTime.current = now;
-                  }
-                }}
-                onTouchStart={(e) => {
-                  if (!isDesktop && quizBodyRef.current && quizBodyRef.current.scrollTop === 0) {
-                    reviewTouchStartY.current = e.touches[0].clientY;
-                  }
-                }}
-                onTouchMove={(e) => {
-                  if (!isDesktop && quizBodyRef.current && quizBodyRef.current.scrollTop === 0 && !reviewRefreshing) {
-                    const currentY = e.touches[0].clientY;
-                    const deltaY = currentY - reviewTouchStartY.current;
-                    if (deltaY > 0) {
-                      const dist = Math.min(deltaY * 0.4, 80);
-                      setReviewPull(dist);
-                      if (dist > 10 && e.cancelable) {
-                        e.preventDefault();
-                      }
-                    }
-                  }
-                }}
-                onTouchEnd={() => {
-                  if (!isDesktop && !reviewRefreshing) {
-                    if (reviewPull >= 60) {
-                      setReviewRefreshing(true);
-                      setReviewPull(40);
-                      showNotification('새로고침 중...', 'info');
-                      setTimeout(() => {
-                        handlePullToRefreshReload('review');
-                      }, 500);
-                    } else {
-                      setReviewPull(0);
-                    }
-                  }
-                }}
-                className="flex-1 w-full overflow-hidden px-0 py-3 sm:p-6 md:pl-6 md:pr-1 scroll-smooth relative scrollbar-none-mobile overflow-y-auto overflow-x-hidden"
-              >
-
-                {/* Pull to Refresh Indicator */}
-                {(reviewPull > 0 || reviewRefreshing) && (
-                  <div 
-                    style={{ height: `${reviewPull}px` }} 
-                    className="w-full flex items-center justify-center overflow-hidden transition-all duration-150 text-slate-400 text-xs font-semibold gap-2 bg-slateCustom-950/40 border-b border-slate-800/40 select-none flex-shrink-0"
-                  >
-                    {reviewRefreshing ? (
-                      <div className="flex items-center gap-2">
-                        <RefreshCw size={14} className="animate-spin text-brand-400" />
-                        <span>새로고침 중...</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <ChevronDown size={14} className={`transition-transform duration-200 ${reviewPull >= 60 ? 'rotate-180 text-brand-400' : ''}`} />
-                        <span>{reviewPull >= 60 ? '놓아서 새로고침' : '아래로 당겨서 새로고침'}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-              {(loadingAI && (!generatingTopicId || String(selectedTopic?.id) === String(generatingTopicId))) ? (
-                <div className="py-20 flex flex-col items-center justify-center gap-6 text-center max-w-lg mx-auto w-full px-4">
-                  <div className="relative mb-2">
-                    <div className="p-6 bg-violet-950/80 text-violet-400 rounded-full animate-pulse shadow-lg shadow-violet-500/10 border border-violet-500/30">
-                      <Brain size={44} className="animate-bounce-slow text-brand-400" />
-                    </div>
-                    <div className="absolute inset-0 bg-brand-500 rounded-full animate-ping opacity-15"></div>
-                  </div>
-
-                  {/* 3단계 타임라인 가시화 */}
-                  <div className="w-full bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 space-y-5 text-left shadow-2xl backdrop-blur-md">
-                    <h5 className="text-[14px] sm:text-[15px] font-black text-slate-100 border-b border-slate-800 pb-2.5 flex items-center justify-between">
-                      <span>복습 학습 세션 준비 중</span>
-                      <span className="text-xs text-brand-400 font-extrabold animate-pulse">{aiProgressPercent || 0}%</span>
-                    </h5>
-
-                    <div className="space-y-4">
-                      {/* 1단계 */}
-                      {(() => {
-                        const isCompleted = aiProgressPercent > 20 || (!aiProgressMessage.includes('1단계') && aiProgressPercent >= 45);
-                        const isActive = aiProgressMessage.includes('1단계') || aiProgressPercent <= 20;
-                        return (
-                          <div className="flex items-start gap-3 transition-all duration-300">
-                            <div className="mt-0.5">
-                              {isCompleted ? (
-                                <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500 flex items-center justify-center text-xs font-black">✓</div>
-                              ) : isActive ? (
-                                <div className="w-5 h-5 rounded-full bg-brand-500/20 text-brand-400 border-2 border-brand-500 border-t-transparent animate-spin" />
-                              ) : (
-                                <div className="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] text-slate-500">1</div>
-                              )}
-                            </div>
-                            <div>
-                              <div className={`text-xs font-bold ${isCompleted ? 'text-emerald-400' : isActive ? 'text-brand-300 font-extrabold' : 'text-slate-500'}`}>
-                                1단계 : 문제 ID 확인
-                              </div>
-                              <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">
-                                {isCompleted ? '서버 데이터베이스에서 문제 이력을 확인 완료했습니다.' : isActive ? '서버의 이전 학습 이력 및 세션 ID 정보를 조회하고 있습니다...' : '대기 중'}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      {/* 연결선 1 */}
-                      <div className="ml-2.5 w-0.5 h-3 bg-slate-850" />
-
-                      {/* 2단계 */}
-                      {(() => {
-                        const isCompleted = aiProgressPercent > 50 || (!aiProgressMessage.includes('1단계') && !aiProgressMessage.includes('2단계') && aiProgressPercent >= 60);
-                        const isActive = aiProgressMessage.includes('2단계') || (aiProgressPercent > 20 && aiProgressPercent <= 50);
-                        return (
-                          <div className="flex items-start gap-3 transition-all duration-300">
-                            <div className="mt-0.5">
-                              {isCompleted ? (
-                                <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500 flex items-center justify-center text-xs font-black">✓</div>
-                              ) : isActive ? (
-                                <div className="w-5 h-5 rounded-full bg-brand-500/20 text-brand-400 border-2 border-brand-500 border-t-transparent animate-spin" />
-                              ) : (
-                                <div className="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] text-slate-500">2</div>
-                              )}
-                            </div>
-                            <div>
-                              <div className={`text-xs font-bold ${isCompleted ? 'text-emerald-400' : isActive ? 'text-brand-300 font-extrabold' : 'text-slate-500'}`}>
-                                2단계 : 지침 확인
-                              </div>
-                              <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">
-                                {isCompleted ? '수식 노출 방지 및 장문 명사형 어미 등 8대 출제 지침을 로드했습니다.' : isActive ? '정량 데이터 표 및 MIT 응력 표현 등 공학 지침 기준을 정렬하고 있습니다...' : '대기 중'}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      {/* 연결선 2 */}
-                      <div className="ml-2.5 w-0.5 h-3 bg-slate-855" />
-
-                      {/* 3단계 */}
-                      {(() => {
-                        const isCompleted = aiProgressPercent === 100;
-                        const isActive = aiProgressMessage.includes('3단계') || aiProgressPercent > 50;
-                        return (
-                          <div className="flex items-start gap-3 transition-all duration-300">
-                            <div className="mt-0.5">
-                              {isCompleted ? (
-                                <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500 flex items-center justify-center text-xs font-black">✓</div>
-                              ) : isActive ? (
-                                <div className="w-5 h-5 rounded-full bg-brand-500/20 text-brand-400 border-2 border-brand-500 border-t-transparent animate-spin" />
-                              ) : (
-                                <div className="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] text-slate-500">3</div>
-                              )}
-                            </div>
-                            <div>
-                              <div className={`text-xs font-bold ${isCompleted ? 'text-emerald-400' : isActive ? 'text-brand-300 font-extrabold' : 'text-slate-500'}`}>
-                                3단계 : 문제 생성
-                              </div>
-                              <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">
-                                {isCompleted ? '예상 문제 출제 및 검증 작업이 성공적으로 끝났습니다!' : isActive ? `Gemini AI 모델이 원보고서 텍스트를 심층 분석하여 맞춤형 예상 문제를 출제하는 중입니다...` : '대기 중'}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
-
-                    {/* 하단 통합 프로그레스바 */}
-                    <div className="pt-2">
-                      <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                        <div 
-                          className="bg-gradient-to-r from-brand-500 via-violet-500 to-fuchsia-500 h-full rounded-full transition-all duration-300"
-                          style={{ width: `${aiProgressPercent || 0}%` }}
-                        />
-                      </div>
-                      <div className="flex justify-between items-center mt-2 text-[10px] text-slate-500 font-medium">
-                        <span>{aiProgressMessage || '준비 중...'}</span>
-                        <span className="font-extrabold text-slate-400">{aiProgressPercent || 0}%</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="w-full space-y-5 pb-32">
-
-
-                  {(selectedTopic?.isReadOnly && aiQuestions.length === 0) ? (
-                    <div className="p-8 rounded-2xl bg-slate-900/60 border border-slate-800/80 text-center space-y-5 max-w-lg mx-auto shadow-2xl backdrop-blur-md animate-fade-in my-10 w-full select-none">
-                      <div className="mx-auto w-16 h-16 bg-slate-850 text-slate-400 rounded-full flex items-center justify-center border border-slate-800/60 shadow-inner">
-                        <Info size={28} className="text-slate-400" />
-                      </div>
-                      <div className="space-y-2">
-                        <h4 className="text-sm font-black text-slate-100">복습 상세 기록 만료 안내</h4>
-                        <p className="text-xs text-slate-400 leading-relaxed">
-                          본 회차는 데이터 보존 정책 또는 일괄 마이그레이션 처리에 의해 상세 풀이 이력(주관식 답변 등)이 저장되지 않았거나 보존 기한이 만료되었습니다.
-                        </p>
-                      </div>
-                      {selectedTopic.score !== undefined && selectedTopic.score !== null && (
-                        <div className="p-4 bg-slate-950/60 border border-slate-900 rounded-xl max-w-xs mx-auto">
-                          <span className="text-[10px] font-black text-slate-500 block uppercase tracking-wider mb-1">최종 획득 성적</span>
-                          <span className="text-xl font-black text-emerald-400 font-mono">{selectedTopic.score}점</span>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    aiQuestions.map((q, idx) => {
-                      const rKey = selectedTopic ? `r_${selectedTopic.id}_${idx}` : `r_${idx}`;
-                    const isMC = q.type === '객관식' || (q.options && q.options.length > 0);
-                    const isSubj = !isMC;
-                    const answered = selectedAnswers[idx] !== undefined;
-                    const effectiveAns = getSanitizedMcAnswer(q);
-                    const isCorrect = answered && (selectedAnswers[idx] === effectiveAns);
-                    const isRevd = !!revealedQuestions[idx];
-                    const subjIdx = isSubj ? aiQuestions.slice(0, idx).filter(question => {
-                      const itemMC = question.type === '객관식' || (question.options && question.options.length > 0);
-                      return !itemMC;
-                    }).length : -1;
-
-                    const scoredIndices = [];
-                    aiQuestions.forEach((_, i) => {
-                      scoredIndices.push(i);
-                    });
-                    const M = scoredIndices.length;
-                    const baseWeight = M > 0 ? Math.floor(100 / M) : 10;
-                    const remainder = M > 0 ? (100 - (baseWeight * M)) : 0;
-                    const sIdx = scoredIndices.indexOf(idx);
-                    const W = sIdx !== -1 ? (sIdx < remainder ? (baseWeight + 1) : baseWeight) : 0;
-
-                    const subtypeBadgeColor =
-                      q.type?.includes('개요') || q.type?.includes('인출') ? 'bg-sky-700' :
-                      q.type?.includes('공식') ? 'bg-rose-700' :
-                      q.type?.includes('서술') ? 'bg-indigo-700' :
-                      'bg-amber-700';
-
-                    return (
-                      <div 
-                        key={idx} 
-                        className="quiz-card-item bg-slateCustom-900 border border-slate-800 rounded-2xl px-2.5 py-4 sm:p-5 space-y-3 scroll-mt-2 transition-all duration-300 hover:border-slate-700/50"
-                        onFocusCapture={() => setFocusedQuestion(q)}
-                        onClickCapture={() => setFocusedQuestion(q)}
-                      >
-                        {/* Q Header */}
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 w-full">
-                          <div className="flex items-center justify-between w-full sm:w-auto gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-black bg-slate-700 text-slate-200 px-2 py-0.5 rounded">Q{idx + 1}</span>
-                              <span className={`text-[10px] font-black px-2 py-0.5 rounded text-white ${isMC ? 'bg-emerald-700' : subtypeBadgeColor}`}>
-                                {isMC ? '객관식' : '주관식'}
-                              </span>
-                              {(() => {
-                                if (isMC) {
-                                  const userAnswer = selectedAnswers[idx];
-                                  if (userAnswer !== undefined && userAnswer !== null && userAnswer !== '') {
-                                    const isMcCorrect = userAnswer === effectiveAns;
-                                    return (
-                                      <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 ml-1">
-                                        득점: {isMcCorrect ? W : 0} / {W}점
-                                      </span>
-                                    );
-                                  }
-                                } else {
-                                  if (q.tableData || q.comparisonTableData) {
-                                    const inputIds = Object.keys(q.answers || {});
-                                    let obtainedVal = 0;
-                                    let hasGradedVal = false;
-                                    inputIds.forEach(inputId => {
-                                      const grading = tableGradingResults[`${idx}_${inputId}`];
-                                      if (grading && grading.score !== undefined) {
-                                        obtainedVal += grading.score;
-                                        hasGradedVal = true;
-                                      }
-                                    });
-                                    if (hasGradedVal) {
-                                      const countVal = inputIds.length;
-                                      const questionScore = countVal > 0 ? (obtainedVal / (countVal * 10)) * W : 0;
-                                      const displayScore = Math.round(questionScore * 100) / 100;
-                                      return (
-                                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 ml-1">
-                                          득점: {displayScore} / {W}점
-                                        </span>
-                                      );
-                                    }
-                                  } else {
-                                    const flowchartKeys = Object.keys(tableGradingResults).filter(k => k.startsWith(`${idx}_INPUT_`));
-                                    if (flowchartKeys.length > 0) {
-                                      let obtainedVal = 0;
-                                      let hasGradedVal = false;
-                                      flowchartKeys.forEach(key => {
-                                        const grading = tableGradingResults[key];
-                                        if (grading && grading.score !== undefined) {
-                                          obtainedVal += grading.score;
-                                          hasGradedVal = true;
-                                        }
-                                      });
-                                      if (hasGradedVal) {
-                                        const countVal = flowchartKeys.length;
-                                        const questionScore = countVal > 0 ? (obtainedVal / (countVal * 10)) * W : 0;
-                                        const displayScore = Math.round(questionScore * 100) / 100;
-                                        return (
-                                          <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 ml-1">
-                                            득점: {displayScore} / {W}점
-                                          </span>
-                                        );
-                                      }
-                                    } else {
-                                      const grading = tableGradingResults[`${idx}_INPUT`];
-                                      if (grading && grading.score !== undefined) {
-                                        const questionScore = (grading.score / 10) * W;
-                                        const displayScore = Math.round(questionScore * 100) / 100;
-                                        return (
-                                          <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 ml-1">
-                                            득점: {displayScore} / {W}점
-                                          </span>
-                                        );
-                                      }
-                                    }
-                                  }
-                                }
-                                return null;
-                              })()}
-                            </div>
-
-                            {/* 재평가 버튼 배치 */}
-                            {isSubj && isRevd && (
-                              <button
-                                onClick={async (e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  if (gradingLoading[idx]) return;
-                                  const isAcronym = q.type === '주관식 (앞글자)' || q.type === '주관식 (두문자)' || !!q.acronym || !!q.acronymData || !!q.correctRows || (q.tableData && q.tableData.headers && q.tableData.headers[0] === '두');
-                                  if (isAcronym) {
-                                    await gradeAcronymQuestion(idx, q, true);
-                                  } else if (q.type === '주관식 (표채우기)' || q.subtype === '표채우기' || !!(q.tableData || q.comparisonTableData)) {
-                                    await gradeTableQuestion(idx, q, null, true);
-                                  } else {
-                                    await gradeSubjectiveQuestion(idx, q, true);
-                                  }
-                                }}
-                                className={`px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-[11px] text-slate-350 hover:text-white border border-slate-700 hover:border-slate-500 rounded font-bold cursor-pointer transition-all flex items-center gap-1 shadow-md whitespace-nowrap ${
-                                  gradingLoading[idx] ? 'opacity-50 pointer-events-none' : ''
-                                }`}
-                                title="AI에게 답안 재채점 요청"
-                              >
-                                {gradingLoading[idx] ? (
-                                  <RefreshCw size={10} className="animate-spin text-slate-400" />
-                                ) : (
-                                  <RefreshCw size={10} className="text-slate-400" />
-                                )}
-                                <span>재평가</span>
-                              </button>
-                            )}
-                          </div>
-                          <div className="w-full sm:w-auto flex items-center gap-1 sm:gap-2 flex-wrap">
-                            {/* 문자 버튼 (두문자 문제 전용) */}
-                            {q.type === '주관식 (앞글자)' && (
-                              <button
-                                onClick={() => {
-                                  if (window.confirm('두문자를 입력할까요?')) {
-                                    const letters = [...(q.acronym || '')];
-                                    setTableAnswers(prev => {
-                                      const next = { ...prev };
-                                      letters.forEach((letter, lIdx) => {
-                                        next[`${idx}_ROW_${lIdx}_ACRONYM`] = letter;
-                                      });
-                                      return next;
-                                    });
-                                  }
-                                }}
-                                className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border border-violet-500/20 bg-violet-950/40 text-violet-300 hover:bg-violet-900/40 hover:text-white transition-all duration-300 active:scale-95 cursor-pointer select-none whitespace-nowrap"
-                                title="두문자 정답 자동 입력"
-                              >
-                                📝 문자
-                              </button>
-                            )}
-
-                            {/* 힌트 버튼 */}
-                            <button
-                              onClick={() => handleRequestHint(q.question)}
-                              className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border border-amber-500/20 bg-amber-950/40 text-amber-350 hover:bg-amber-900/40 hover:text-white transition-all duration-300 active:scale-95 cursor-pointer select-none whitespace-nowrap"
-                              title="문제 풀이 힌트 보기"
-                            >
-                              <span className="hidden sm:inline">💡 </span>힌트
-                            </button>
-
-                            {/* 다시풀기 버튼 */}
-                            {!isMC && (
-                              <button
-                                onClick={() => {
-                                  // 1) 정오체크 해제 (grading 결과 삭제)
-                                  setTableGradingResults(prev => {
-                                    const copy = { ...prev };
-                                    Object.keys(copy).forEach(k => {
-                                      if (k.startsWith(`${idx}_`)) {
-                                        delete copy[k];
-                                      }
-                                    });
-                                    return copy;
-                                  });
-                                  // 2) 상세해설 닫기 및 채점버튼 원복
-                                  setRevealedQuestions(prev => ({ ...prev, [idx]: false }));
-                                  // 3) 답안보기 상태 초기화
-                                  setShowAnswersState(prev => ({ ...prev, [idx]: false }));
-                                }}
-                                className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border border-rose-500/20 bg-rose-950/40 text-rose-350 hover:bg-rose-900/40 hover:text-white transition-all duration-300 active:scale-95 cursor-pointer select-none whitespace-nowrap"
-                                title="정오체크 해제 및 다시 풀기"
-                              >
-                                <span className="hidden sm:inline">🔄 </span>다시풀기
-                              </button>
-                            )}
-
-
-{/* 추천/비추천 피드백 버튼 */}
-                            <button
-                              onClick={() => handleToggleFeedback(q.topic_id || selectedTopic?.id || examTopic?.id, q.question, 'upvote')}
-                              className={`flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border transition-all duration-300 active:scale-95 cursor-pointer whitespace-nowrap ${
-                                questionFeedback[`${q.topic_id || selectedTopic?.id || examTopic?.id}_${(q.question || '').trim()}`] === 'upvote'
-                                  ? 'bg-emerald-950/60 border-emerald-500 text-emerald-400 font-black' 
-                                  : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-emerald-950/20 hover:border-emerald-500/30 hover:text-emerald-400'
-                              }`}
-                              title="추천: 다음에 문제 생성 시 이 문제 유형의 출제 빈도를 높입니다."
-                            >
-                              <ThumbsUp size={12} className="hidden sm:inline-block" />
-                              <span>추천</span>
-                            </button>
-                            {selectedTopic?.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_') && (
-                              <button
-                                onClick={() => handleOpenAnswerPopup(q)}
-                                className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-indigo-950/40 hover:text-indigo-400 hover:border-indigo-500/50 transition-all duration-300 active:scale-95 cursor-pointer whitespace-nowrap"
-                                title="답안 확인: 이 문제와 관련된 교재/학습 탭의 원본 암기자료 내용을 팝업으로 조회합니다."
-                              >
-                                <span>📄 답안</span>
-                              </button>
-                            )}
-
-                            {isMC && (
-                              <button
-                                onClick={() => handleResetSingleReviewAnswer(idx)}
-                                className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-violet-950/40 hover:border-violet-500/50 hover:text-violet-400 active:scale-95 transition-all duration-300 whitespace-nowrap"
-                              >
-                                <svg
-                                  className="w-3 h-3 text-slate-400 hover:text-violet-400 hidden sm:inline-block"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-                                </svg>
-                                다시 풀기
-                              </button>
-                            )}
-                            
-                              <button
-                                disabled={regeneratingReview[idx]}
-                                onClick={() => handleRegenerateQuestion('review', idx, q)}
-                                className={`flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border transition-all duration-300 whitespace-nowrap ${
-                                  regeneratingReview[idx]
-                                    ? 'bg-indigo-950/20 border-indigo-500/30 text-indigo-400 cursor-not-allowed animate-pulse'
-                                    : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-indigo-950/40 hover:border-indigo-500/50 hover:text-indigo-400 active:scale-95 cursor-pointer'
-                                }`}
-                              >
-                                <svg
-                                  className={`w-3 h-3 ${regeneratingReview[idx] ? 'animate-spin text-indigo-400' : 'text-slate-400 group-hover:text-indigo-400'} hidden sm:inline-block`}
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-                                </svg>
-                                {regeneratingReview[idx] ? '변환 중...' : '변환'}
-                              </button>
-                          </div>
-                        </div>
-
-                        {renderQuestionContent(
-                          q, 
-                          selectedTopic?.title, 
-                          katexLoaded, 
-                          selectedTopic?.id, 
-                          selectedTopic?.pdf_name, 
-                          selectedTopic?.category, 
-                          pdfjsLoaded, 
-                          idx === 0, 
-                          aiQuestions.length, 
-                          "", 
-                          idx, 
-                          tableAnswers, 
-                          setTableAnswers, 
-                          revealedQuestions[idx], 
-                          tableGradingResults, 
-                          stableGradeSingleTableCell, 
-                          cellGradingLoading,
-                          async () => {
-                            if (gradingLoading[idx]) return;
-                            await gradeTableQuestion(idx, q);
-                            setRevealedQuestions(prev => ({ ...prev, [idx]: true }));
-                          },
-                          renderCardTutorChat
-                        )}
-
-
-{/* MC Options */}
-                        {isMC && (
-                          <div className="space-y-2">
-                            {q.options?.map((opt, oIdx) => {
-                              const targetAns = getSanitizedMcAnswer(q);
-                              let cls = "w-full text-left px-3 py-2.5 rounded-xl border text-[14px] sm:text-[16px] font-semibold transition-all duration-200 ";
-                              const isThisCorrect = opt === targetAns;
-                              if (!answered) {
-                                cls += "bg-slate-800/60 border-slate-700 text-slate-300 hover:bg-slate-700/70 hover:border-slate-600 cursor-pointer select-none";
-                              } else if (isThisCorrect) {
-                                cls += "bg-emerald-950/70 border-emerald-500 text-emerald-200 font-extrabold cursor-default select-text";
-                              } else if (opt === selectedAnswers[idx] && !isThisCorrect) {
-                                cls += "bg-rose-950/70 border-rose-500 text-rose-200 cursor-default select-text";
-                              } else {
-                                cls += "bg-slate-800/30 border-slate-800/50 text-slate-300 cursor-default select-text";
-                              }
-                              return (
-                                <div
-                                  key={oIdx}
-                                  onClick={async () => {
-                                    if (evaluatingJitKeys[rKey]) return;
-
-                                    setRevealedQuestions(prev => ({ ...prev, [idx]: true }));
-                                    revealedQuestionsRef.current = { ...revealedQuestionsRef.current, [idx]: true };
-
-                                    const jitResult = await handleEvaluateJitAnswer(rKey, {
-                                      question: q.question,
-                                      options: q.options,
-                                      category: selectedTopic?.category,
-                                      topicTitle: selectedTopic?.title
-                                    }, opt);
-
-                                    if (jitResult && (typeof jitResult.correctIndex === 'number' && jitResult.correctIndex >= 0 || jitResult.correctAnswer)) {
-                                      let freshExplanation = jitResult.explanation || q.explanation;
-                                      if (q.explanation && freshExplanation && !freshExplanation.includes('📚') && q.explanation.includes('📚')) {
-                                        const refIdx = q.explanation.indexOf('📚');
-                                        freshExplanation = `${freshExplanation.trim()}\n\n${q.explanation.slice(refIdx).trim()}`;
-                                      }
-                                      let matchedOpt = q.answer;
-
-                                      // 1. AI가 지정한 correctIndex 기반으로 100% 정확한 보기 텍스트 직접 추출
-                                      if (typeof jitResult.correctIndex === 'number' && jitResult.correctIndex >= 0 && q.options && q.options[jitResult.correctIndex]) {
-                                        matchedOpt = q.options[jitResult.correctIndex];
-                                      } else if (jitResult.correctAnswer) {
-                                        const jitAns = String(jitResult.correctAnswer).trim();
-                                        matchedOpt = (q.options || []).find(opt => String(opt).trim() === jitAns)
-                                                      || (q.options || []).find(opt => normalizeMcText(opt) === normalizeMcText(jitAns))
-                                                      || jitAns;
-                                      }
-
-                                      const matchedOptIdx = (q.options || []).indexOf(matchedOpt);
-                                      const nextCorrectIndex = matchedOptIdx >= 0 ? matchedOptIdx : q.correctIndex;
-
-                                      q.answer = matchedOpt;
-                                      q.correctIndex = nextCorrectIndex;
-                                      q.explanation = freshExplanation;
-
-                                      setAiQuestions(prev => {
-                                        const updated = [...prev];
-                                        if (updated[idx]) {
-                                          updated[idx] = {
-                                            ...updated[idx],
-                                            answer: matchedOpt,
-                                            correctIndex: nextCorrectIndex,
-                                            explanation: freshExplanation
-                                          };
-                                        }
-                                        return updated;
-                                      });
-                                    }
-
-                                    const nextAnswers = { ...selectedAnswers, [idx]: opt };
-                                    setSelectedAnswers(nextAnswers);
-
-                                    // 서버 세션 동기화 (디바운스 적용)
-                                    if (selectedTopic && selectedTopic.id && !selectedTopic.isReadOnly) {
-                                      lastSyncStateRef.current.selectedAnswers = nextAnswers;
-                                      syncReviewSessionImmediately(aiQuestions, { selectedAnswers: nextAnswers });
-                                    }
-
-                                    const normalizeAns = (s) => (s || '').replace(/^\d+\.\s*/, '').trim();
-                                    if (isDesktop) {
-                                      if (normalizeAns(opt) === normalizeAns(q.answer)) {
-                                        setTimeout(() => {
-                                          const cards = quizBodyRef.current?.querySelectorAll('.quiz-card-item');
-                                          if (cards && cards[idx]) {
-                                            quizBodyRef.current?.scrollTo({ top: cards[idx].offsetTop, behavior: 'smooth' });
-                                          }
-                                        }, 600);
-                                      }
-                                    }
-                                  }}
-                                  className={cls}
-                                >
-                                  <span className="flex gap-2 items-center select-text w-full">
-                                    <span className="font-bold text-[15px] flex-shrink-0 select-none text-slate-300">{['①','②','③','④'][oIdx]}</span>
-                                    <LatexRenderer text={cleanOptionText(opt)} katexLoaded={katexLoaded} className="inline select-text" enableAddFormula={true} />
-                                  </span>
-                                </div>
-                              );
-                            })}
-                            {answered && (
-                              <div className={`mt-2 text-[14px] sm:text-[16px] leading-relaxed ${
-                                (!isDesktop)
-                                  ? `p-0 bg-transparent border-0 ${isCorrect ? 'text-emerald-400' : 'text-rose-400'}`
-                                  : `p-3 rounded-xl ${isCorrect ? 'bg-emerald-950/50 border border-emerald-500/30 text-emerald-200' : 'bg-rose-950/50 border border-rose-500/30 text-rose-200'}`
-                              }`}>
-                                <span className="font-black">{isCorrect ? '✅ 정답!' : '❌ 오답'}</span>
-                                {!isCorrect && (
-                                  <span className="ml-2 inline-flex items-center gap-1">
-                                    정답: <strong className="inline-block"><LatexRenderer text={cleanOptionText(q.answer)} katexLoaded={katexLoaded} className="inline" enableAddFormula={true} /></strong>
-                                  </span>
-                                )}
-                                {q.explanation && <div className="mt-1.5 text-[14px] sm:text-[16px] text-slate-300"><LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" /></div>}
-
-                                 {/* AI 해설 및 보기분석 버튼 패널 */}
-                                 <div className="mt-3 pt-3 border-t border-slate-700/50">
-                                   <div className="flex flex-wrap items-center gap-2 mb-2">
-                                     {/* 문제조정 버튼 */}
-                                      {adjustingInputKey !== rKey && (
-                                        <button
-                                          onClick={() => setAdjustingInputKey(rKey)}
-                                          className="text-[10px] px-3 py-1.5 rounded-lg border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 font-bold transition-all cursor-pointer"
-                                        >
-                                          🛠️ 문제조정 (AI 피드백)
-                                        </button>
-                                      )}
-                                     
-                                     {/* 보기별 정밀 분석 해설 보기 버튼 */}
-                                     {!reviewOptionExplanations[idx] && (
-                                       <button
-                                         onClick={() => handleRequestOptionExplanation('review', idx, q.question, q.options, q.answer)}
-                                         className="text-[10px] px-3 py-1.5 rounded-lg border border-violet-500/30 text-violet-300 hover:bg-violet-500/10 font-bold transition-all cursor-pointer"
-                                       >
-                                         🔍 보기별 정밀 분석 해설 보기 (AI)
-                                       </button>
-                                     )}
-
-                                     {/* AI 튜터 버튼 */}
-                                     <button
-                                       onClick={() => setActiveTutorInputKey(prev => prev === rKey ? null : rKey)}
-                                       className="text-[10px] px-3 py-1.5 rounded-lg border border-violet-500/30 text-violet-300 hover:bg-violet-500/10 font-bold transition-all cursor-pointer flex items-center gap-1 active:scale-95 duration-200"
-                                     >
-                                       💬 AI 튜터
-                                     </button>
-                                   </div>
-
-                                   {/* 문제조정 입력 및 결과 보드 */}
-                                    {adjustingInputKey === rKey && (
-                                      <div className="mt-2 w-full">
-                                        <label className="block text-[10px] font-black text-indigo-400 mb-1">🛠️ 문제조정 의견을 제시해 주세요:</label>
-                                        <textarea
-                                          rows={2}
-                                          value={adjustingText[rKey] || ''}
-                                          onChange={(e) => {
-                                            const text = e.target.value;
-                                            setAdjustingText(prev => ({ ...prev, [rKey]: text }));
-                                          }}
-                                          placeholder="예: 수치를 20m로 변경해줘, 난이도를 낮춰줘 등..."
-                                          className="w-full text-xs p-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 mb-2 resize-none"
-                                        />
-                                        <div className="flex gap-2 justify-end">
-                                          <button
-                                            onClick={() => setAdjustingInputKey(null)}
-                                            className="text-[10px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition-colors font-bold cursor-pointer"
-                                          >
-                                            취소
-                                          </button>
-                                          <button
-                                            onClick={() => handleAdjustQuestion('review', idx, q)}
-                                            disabled={adjustingLoading[rKey]}
-                                            className="text-[10px] px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white transition-colors font-bold cursor-pointer disabled:opacity-50"
-                                          >
-                                            {adjustingLoading[rKey] ? '조정 중...' : '조정하기'}
-                                          </button>
-                                        </div>
-                                        {adjustingLoading[rKey] && (
-                                          <div className="text-[10px] text-indigo-400 font-bold animate-pulse py-1.5 mt-2">⏳ AI가 의견을 반영하여 문제를 조율 중입니다...</div>
-                                        )}
-                                      </div>
-                                    )}
-
-                                    {/* AI 튜터 입력 및 답변 보드 */}
-                                    {activeTutorInputKey === rKey && (() => {
-                                      const key = rKey;
-                                      const isCollapsed = !!tutorCollapsed[key];
-                                      const hasPanel = !!(tutorAnswers[key]?.text || tutorAnswers[key]?.loading || tutorAnswers[key]?.error);
-                                      return (
-                                        <div className="mt-2 w-full">
-                                          <div className="flex justify-between items-center mb-1">
-                                            <label className="block text-[10px] font-black text-violet-400">💬 AI 튜터 질문하기 (이 문제에 대해 물어보세요):</label>
-                                            {hasPanel && (
-                                              <button
-                                                onClick={() => setTutorCollapsed(prev => ({ ...prev, [key]: !prev[key] }))}
-                                                className="text-[9px] sm:text-[10px] text-slate-500 hover:text-slate-300 transition-all cursor-pointer font-bold select-none active:scale-95 duration-150 bg-transparent border-0 p-0 hover:underline"
-                                              >
-                                                {isCollapsed ? '[열기]' : '[접기]'}
-                                              </button>
-                                            )}
-                                          </div>
-                                          <textarea
-                                            rows={3}
-                                            value={tutorInputText[key] || ''}
-                                            onChange={(e) => {
-                                              const text = e.target.value;
-                                              setTutorInputText(prev => ({ ...prev, [key]: text }));
-                                            }}
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter' && !e.shiftKey) {
-                                                e.preventDefault();
-                                                const isPending = tutorAnswers[key]?.loading;
-                                                const hasText = (tutorInputText[key] || '').trim();
-                                                if (!isPending && hasText) {
-                                                  handleAskCardTutor(key, q);
-                                                }
-                                              }
-                                            }}
-                                            placeholder="예: 이 공식이 유도되는 세부적인 역학적 기작을 설명해줘, 이 보기에서 마찰 저항이 왜 감쇄하는지 자세히 알려줘 등..."
-                                            className="w-full text-xs p-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-slate-500 mb-2 resize-none"
-                                          />
-                                          <div className="flex gap-2 justify-end">
-                                            <button
-                                              onClick={() => setActiveTutorInputKey(null)}
-                                              className="text-[10px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition-colors font-bold cursor-pointer"
-                                            >
-                                              취소
-                                            </button>
-                                            <button
-                                              disabled={tutorAnswers[key]?.loading || !(tutorInputText[key] || '').trim()}
-                                              onClick={() => handleAskCardTutor(key, q)}
-                                              className="text-[10px] px-2.5 py-1 rounded bg-slate-300 hover:bg-slate-200 disabled:bg-slate-800 disabled:text-slate-500 text-slate-900 font-bold transition-all cursor-pointer active:scale-95 duration-200"
-                                            >
-                                              {tutorAnswers[key]?.loading ? '답변 작성 중...' : '질문하기'}
-                                            </button>
-                                          </div>
-
-                                          {/* AI Tutor In-Card Answer Panel */}
-                                          {!isCollapsed && (
-                                            <>
-                                              {tutorAnswers[key]?.loading && (
-                                                <div className="py-2.5 flex flex-col gap-1.5 animate-pulse select-text mt-2 border-t border-violet-500/10">
-                                                  <div className="text-[10px] text-violet-400 font-bold flex items-center gap-1.5">
-                                                    <div className="w-1.5 h-1.5 bg-violet-500 rounded-full animate-ping"></div>
-                                                    <span>⏳ AI 튜터가 답변을 구성하는 중...</span>
-                                                  </div>
-                                                  <div className="h-4 bg-slate-800 rounded w-5/6"></div>
-                                                  <div className="h-4 bg-slate-800 rounded w-4/6"></div>
-                                                </div>
-                                              )}
-                                              {tutorAnswers[key]?.error && (
-                                                <div className="text-[10px] text-rose-400 font-bold select-text mt-2 border-t border-violet-500/10 pt-2">❌ 답변 오류: {tutorAnswers[key].error}</div>
-                                              )}
-                                              {tutorAnswers[key]?.text && !tutorAnswers[key]?.loading && (
-                                                <div className="mt-2 pt-2 border-t border-violet-500/20 select-text">
-                                                  <div className="text-[11px] font-black text-violet-400 mb-1.5">💬 AI 튜터 답변</div>
-                                                  <div className="tutor-response-content text-[14px] sm:text-[16px] text-slate-200 leading-relaxed whitespace-pre-wrap select-text text-left w-full">
-                                                    <LatexRenderer text={tutorAnswers[key].text} katexLoaded={katexLoaded} enableAddFormula={true} formulaSource="tutor" isMarkdown={true} />
-                                                  </div>
-                                                </div>
-                                              )}
-                                            </>
-                                          )}
-                                        </div>
-                                      );
-                                    })()}
-
-                                   {/* 보기별 정밀 분석 결과 */}
-                                   {reviewOptionExplanations[idx]?.loading && (
-                                     <div className="py-2.5 flex flex-col gap-1.5 animate-pulse select-text">
-                                       <div className="text-[10px] text-violet-400 font-bold flex items-center gap-1.5">
-                                         <div className="w-1.5 h-1.5 bg-violet-500 rounded-full animate-ping"></div>
-                                         <span>⏳ AI가 각 보기의 정/오답 메커니즘을 정밀 분석 중...</span>
-                                       </div>
-                                       <div className="h-4 bg-slate-800 rounded w-5/6"></div>
-                                       <div className="h-4 bg-slate-800 rounded w-4/6"></div>
-                                     </div>
-                                   )}
-                                   {reviewOptionExplanations[idx]?.error && (
-                                     <div className="text-[10px] text-rose-400 font-bold select-text">❌ 보기 해설 실패: {reviewOptionExplanations[idx].error}</div>
-                                   )}
-                                   {reviewOptionExplanations[idx]?.text && !reviewOptionExplanations[idx]?.loading && (
-                                      <div className="mt-2 select-text w-full">
-                                       <div className="text-[14px] sm:text-[16px] font-black text-violet-400 mb-2">🔍 보기별 정밀 분석 해설 (오답 및 정답 사유)</div>
-                                       <div className="text-[14px] sm:text-[16px] text-slate-200 leading-relaxed whitespace-pre-wrap select-text">
-                                         <LatexRenderer text={reviewOptionExplanations[idx].text} katexLoaded={katexLoaded} enableAddFormula={true} />
-                                       </div>
-                                     </div>
-                                   )}
-                                 </div>
-                               </div>
-                             )}
-                           </div>
-                         )}
-
-                        {/* Subjective Reveal */}
-                        {isSubj && (
-                          (q.type === '주관식 (앞글자)') ? (
-                            <div className="space-y-3 w-full animate-fade-in">
-                              {(() => {
-                                const scoredIndices = [];
-                                aiQuestions.forEach((_, i) => {
-                                  scoredIndices.push(i);
-                                });
-                                const M = scoredIndices.length;
-                                const baseWeight = M > 0 ? Math.floor(100 / M) : 10;
-                                const remainder = M > 0 ? (100 - (baseWeight * M)) : 0;
-                                const sIdx = scoredIndices.indexOf(idx);
-                                const W = sIdx !== -1 ? (sIdx < remainder ? (baseWeight + 1) : baseWeight) : 0;
-                                return (
-                                  <AcronymQuiz
-                                                                      gradingLoading={gradingLoading[idx]} 
-                                    questionIdx={idx} 
-                                    q={q} 
-                                    tableAnswers={tableAnswers} 
-                                    setTableAnswers={setTableAnswers} 
-                                    tableAnswersRef={tableAnswersRef}
-                                    revealed={isRevd} 
-                                    katexLoaded={katexLoaded} 
-                                    tableGradingResults={tableGradingResults}
-                                    weight={W}
-                                    onSubmit={reviewQuizHandlers[idx]?.onSubmitAcronym}
-                                  gradeSingleAcronymCell={stableGradeSingleAcronymCell}
-                                    cellGradingLoading={cellGradingLoading}
-                                    floatedTableId={floatedTableId}
-                                    setFloatedTableId={setFloatedTableId}
-                                    isExam={false}
-                                  />
-                                );
-                              })()}
-                              {!isRevd ? (
-                                <button
-                                  onClick={async () => {
-                                    if (gradingLoading[idx]) return;
-                                    await gradeAcronymQuestion(idx, q);
-                                    setRevealedQuestions(prev => ({ ...prev, [idx]: true }));
-                                  }}
-                                  className={`w-full py-3 bg-slate-600 hover:bg-slate-500 text-white border border-slate-500/50 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-slate-600/10 font-black ${
-                                    gradingLoading[idx] ? 'opacity-50 pointer-events-none' : ''
-                                  }`}
-                                >
-                                  {gradingLoading[idx] ? 'AI 채점 진행 중...' : '제출하고 채점하기 →'}
-                                </button>
-                              ) : (
-                                <div className={`p-0 sm:p-4 rounded-none sm:rounded-xl border-0 sm:border space-y-3 text-left transition-all ${getTableContainerClasses(idx, q, isRevd)}`}>
-                                  <div className={`text-[14px] sm:text-[16px] font-black flex justify-between items-center ${getTableBannerTitleClasses(idx, q)}`}>
-                                    <span>{getTableBannerStatusText(idx, q)}</span>
-                                  </div>
-                                  {renderDetailedAcronymFeedback(idx, q, W)}
-                                  {renderCardTutorChat(rKey, q)}
-                                </div>
-                              )}
-                            </div>
-                          ) : isCalculationQuestion(q, selectedTopic?.category || examTopic?.category) ? (() => {
-                            const healedQ = healQuizQuestionObject(q);
-                            const items = healedQ.calcItems || [];
-                            const activeGradingResults = showExam ? examTableGradingResults : tableGradingResults;
-                            return (
-                            <div className="space-y-3 w-full animate-fade-in">
-                              <div className={`p-3.5 sm:p-5 rounded-xl border space-y-4 text-left transition-all ${getSubjectiveContainerClasses(idx, isRevd)}`}>
-                                <div className="flex items-center justify-between border-b border-slate-700/60 pb-2.5">
-                                  <span className="text-xs sm:text-sm font-extrabold text-sky-400 flex items-center gap-1.5">
-                                    <span>🔢</span> 수치 계산 답안 작성
-                                  </span>
-                                  <span className="text-xs text-slate-400 font-medium">
-                                    {`총 ${items.length}개 항목`}
-                                  </span>
-                                </div>
-
-                                <div className="space-y-3">
-                                  {items.map((item, iIdx) => {
-                                      const inputId = item.id || `INPUT_${iIdx+1}`;
-                                      const inputKey = `${idx}_${inputId}`;
-                                      const gradingResult = activeGradingResults[inputKey];
-                                      const score = gradingResult?.score;
-                                      const isCorrect = gradingResult ? gradingResult.isCorrect : false;
-
-                                      let textColorClass = 'text-slate-100 border-slate-700/80 focus:border-sky-500 font-medium';
-                                      if (isRevd) {
-                                        if (isCorrect || (score !== undefined && score >= 8)) {
-                                          textColorClass = 'text-emerald-400 font-bold border-emerald-500/50 bg-emerald-950/20';
-                                        } else if (score !== undefined && score >= 5) {
-                                          textColorClass = 'text-yellow-400 font-bold border-yellow-500/50 bg-yellow-950/20';
-                                        } else if (gradingResult) {
-                                          textColorClass = 'text-rose-400 font-bold border-rose-500/50 bg-rose-950/20';
-                                        }
-                                      }
-
-                                      return (
-                                        <div key={item.id || iIdx} className="space-y-1.5 text-left">
-                                          <div className="text-xs sm:text-sm font-bold text-sky-300 flex items-center justify-between pl-0.5">
-                                            <LatexRenderer text={item.label || `(${iIdx + 1}) 수치 항목`} katexLoaded={katexLoaded} />
-                                            {isRevd && (
-                                              <button
-                                                type="button"
-                                                disabled={gradingLoading[inputKey] || gradingLoading[idx]}
-                                                onClick={async (e) => {
-                                                  e.stopPropagation();
-                                                  if (gradingLoading[inputKey] || gradingLoading[idx]) return;
-                                                  await gradeTableQuestion(idx, q, [inputId], true);
-                                                }}
-                                                className={`text-xs px-2.5 py-0.5 rounded-lg font-black transition-all cursor-pointer flex items-center gap-1 border shadow-sm ${
-                                                  isCorrect || (score !== undefined && score >= 8)
-                                                    ? 'bg-emerald-950/60 text-emerald-400 border-emerald-500/50 hover:bg-emerald-900/80 active:scale-95'
-                                                    : (score !== undefined && score >= 5
-                                                        ? 'bg-yellow-950/60 text-yellow-400 border-yellow-500/50 hover:bg-yellow-900/80 active:scale-95'
-                                                        : 'bg-rose-950/60 text-rose-400 border-rose-500/50 hover:bg-rose-900/80 active:scale-95')
-                                                }`}
-                                                title="클릭 시 이 수치 항목만 AI 재채점 수행"
-                                              >
-                                                {gradingLoading[inputKey] || gradingLoading[idx] ? (
-                                                  <span className="animate-spin text-[10px]">⏳</span>
-                                                ) : null}
-                                                <span>
-                                                  {gradingResult?.isError || score === undefined || score === null
-                                                    ? '재채점'
-                                                    : `${Math.round(((score / 10) * (25 / items.length)) * 10) / 10}점`}
-                                                </span>
-                                                <span className="text-[10px] opacity-75">🔄</span>
-                                              </button>
-                                            )}
-                                          </div>
-                                          <BufferedTextarea
-                                            disabled={gradingLoading[idx] || gradingLoading[inputKey]}
-                                            data-answer-key={inputKey}
-                                            value={tableAnswers[inputKey] || ''}
-                                            onChange={(val) => {
-                                              tableAnswersRef.current[inputKey] = val;
-                                              setTableAnswers(prev => ({ ...prev, [inputKey]: val }));
-                                            }}
-                                            onKeystroke={(val) => {
-                                              tableAnswersRef.current[inputKey] = val;
-                                            }}
-                                            onKeyDown={async (e) => {
-                                              if (e.key === 'Enter' && !e.shiftKey) {
-                                                e.preventDefault();
-                                                if (gradingLoading[inputKey] || gradingLoading[idx]) return;
-                                                if (isRevd) {
-                                                  await gradeTableQuestion(idx, q, [inputId], true);
-                                                } else {
-                                                  await gradeTableQuestion(idx, q);
-                                                  setRevealedQuestions(prev => ({ ...prev, [idx]: true }));
-                                                }
-                                              }
-                                            }}
-                                            placeholder="계산 공식 대입 과정 및 최종 수치 답안을 입력하세요..."
-                                            className={`w-full bg-slate-950 border rounded-lg p-2.5 text-xs sm:text-sm resize-none min-h-[48px] focus:ring-1 focus:ring-sky-500 transition-all ${textColorClass}`}
-                                          />
-                                        </div>
-                                      );
-                                    })}
-                                </div>
-
-                                {!isRevd ? (
-                                  <button
-                                    onClick={async () => {
-                                      if (gradingLoading[idx]) return;
-                                      await gradeTableQuestion(idx, q);
-                                      setRevealedQuestions(prev => ({ ...prev, [idx]: true }));
-                                    }}
-                                    className={`w-full py-3 bg-sky-600 hover:bg-sky-500 text-white border border-sky-400/40 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-sky-600/20 font-black ${
-                                      gradingLoading[idx] ? 'opacity-50 pointer-events-none' : ''
-                                    }`}
-                                  >
-                                    {gradingLoading[idx] ? 'AI 계산 채점 진행 중...' : '계산 답안 제출 및 채점하기 →'}
-                                  </button>
-                                ) : (
-                                  <div className="space-y-3 text-left">
-                                    <div className={`p-3 rounded-xl font-bold text-sm ${getTableBannerTitleClasses(idx, q)}`}>
-                                      <span>{getTableBannerStatusText(idx, q)}</span>
-                                    </div>
-                                    {q.explanation && (
-                                      <div className="p-3 bg-slate-900/90 rounded-xl border border-slate-800 text-xs sm:text-sm leading-relaxed">
-                                        <span className="font-extrabold text-amber-400">📝 풀이 및 해설:</span>
-                                        <div className="mt-1 text-slate-200">
-                                          <LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" />
-                                        </div>
-                                      </div>
-                                    )}
-                                    {renderDetailedTableFeedback(idx, q, 25)}
-                                    {renderCardTutorChat(rKey, q)}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            );
-                          })() : (!isCalculationQuestion(q, selectedTopic?.category || examTopic?.category) && !!(q.tableData || q.comparisonTableData)) ? (
-                            <div className="space-y-3 w-full">
-                              {(() => {
-                                const scoredIndices = [];
-                                aiQuestions.forEach((_, i) => {
-                                  scoredIndices.push(i);
-                                });
-                                const M = scoredIndices.length;
-                                const baseWeight = M > 0 ? Math.floor(100 / M) : 10;
-                                const remainder = M > 0 ? (100 - (baseWeight * M)) : 0;
-                                const sIdx = scoredIndices.indexOf(idx);
-                                const W = sIdx !== -1 ? (sIdx < remainder ? (baseWeight + 1) : baseWeight) : 0;
-                                return (
-                                  <TableQuiz 
-                                    questionIdx={idx} 
-                                    q={q} 
-                                    tableAnswers={tableAnswers} 
-                                    setTableAnswers={setTableAnswers} 
-                                    tableAnswersRef={tableAnswersRef}
-                                    revealed={isRevd} 
-                                    katexLoaded={katexLoaded} 
-                                    tableGradingResults={tableGradingResults}
-                                    weight={W}
-                                    onSubmit={reviewQuizHandlers[idx]?.onSubmitTable}
-                                    onGradeOverviewStep={reviewQuizHandlers[idx]?.onGradeOverviewStep}
-                                    gradingLoading={!!gradingLoading[idx]}
-                                    gradeSingleTableCell={stableGradeSingleTableCell}
-                                    cellGradingLoading={cellGradingLoading}
-                                    floatedTableId={floatedTableId}
-                                    setFloatedTableId={setFloatedTableId}
-                                    isExam={false}
-                                  />
-                                );
-                              })()}
-                              {!isRevd ? (
-                                !isOverviewReview(q) && !isNATMFlowchart(idx, q, false) && (
-                                  <button
-                                    onClick={async () => {
-                                      if (gradingLoading[idx]) return;
-                                      await gradeTableQuestion(idx, q);
-                                      setRevealedQuestions(prev => ({ ...prev, [idx]: true }));
-                                    }}
-                                    className={`w-full py-3 bg-slate-600 hover:bg-slate-500 text-white border border-slate-500/50 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-slate-600/10 font-black ${
-                                      gradingLoading[idx] ? 'opacity-50 pointer-events-none' : ''
-                                    }`}
-                                  >
-                                    {gradingLoading[idx] ? 'AI 채점 진행 중...' : '제출하고 채점하기 →'}
-                                  </button>
-                                )
-                              ) : (() => {
-                                const isOverview = isOverviewReview(q);
-                                if (isOverview) {
-                                  return (
-                                    <div className="mt-2.5 pt-2.5 border-t border-slate-800/40 text-left">
-                                      {renderCardTutorChat(rKey, q)}
-                                    </div>
-                                  );
-                                }
-                                if (isNATMFlowchart(idx, q, false)) {
-                                  return null;
-                                }
-                                return (
-                                  <div className={`p-0 sm:p-4 rounded-none sm:rounded-xl border-0 sm:border space-y-3 text-left transition-all ${getTableContainerClasses(idx, q, isRevd)}`}>
-                                    {/* 테이블 주관식 개별 피드백 */}
-                                    <div className={`text-[14px] sm:text-[16px] font-black flex justify-between items-center ${getTableBannerTitleClasses(idx, q)}`}>
-                                      <span>{getTableBannerStatusText(idx, q)}</span>
-                                    </div>
-                                    {q.explanation && (
-                                      <div className="mt-2 pt-2 border-t border-current/10 text-[14px] sm:text-[16px] select-text">
-                                        <span className="font-extrabold text-amber-400">📝 해설:</span>
-                                        <div className="mt-1 text-[14px] sm:text-[16px] text-slate-200 leading-relaxed">
-                                          <LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" />
-                                        </div>
-                                      </div>
-                                    )}
-                                    {renderDetailedTableFeedback(idx, q, W)}
-                                    {renderCardTutorChat(rKey, q)}
-                                  </div>
-                                );
-                              })()}
-                            </div>
-                          ) : (!q.tableData && !q.comparisonTableData && !isFlowchartQuestion(idx, q, false)) ? (
-                            <div className="space-y-3 w-full animate-fade-in">
-                              <div className={`p-0 sm:p-4 rounded-none sm:rounded-xl border-0 sm:border space-y-3 text-left transition-all ${getSubjectiveContainerClasses(idx, isRevd)}`}>
-                                <div className="space-y-1">
-                                  <div className="relative">
-                                      <BufferedTextarea
-                                        disabled={gradingLoading[idx]}
-                                        data-answer-key={`${idx}_INPUT`}
-                                        value={tableAnswers[`${idx}_INPUT`] || ''}
-                                        onChange={(val) => {
-                                          tableAnswersRef.current[`${idx}_INPUT`] = val;
-                                          setTableAnswers(prev => ({ ...prev, [`${idx}_INPUT`]: val }));
-                                        }}
-                                        onKeystroke={(val) => {
-                                          tableAnswersRef.current[`${idx}_INPUT`] = val;
-                                        }}
-                                        onKeyDown={async (e) => {
-                                          if (e.key === 'Enter' && !e.shiftKey) {
-                                            e.preventDefault();
-                                            if (!gradingLoading[idx]) {
-                                              await gradeSubjectiveQuestion(idx, q);
-                                              setRevealedQuestions(prev => ({ ...prev, [idx]: true }));
-                                            }
-                                          }
-                                        }}
-                                        rows={1}
-                                        placeholder={q.type === '주관식 (개요)' ? "핵심 키워드들을 쉼표(,)로 구분하여 입력하세요 (예: 키워드1, 키워드2, 키워드3)" : (q.type === '주관식 (단답형)' || q.type === '주관식 (단답)') ? "답안을 입력하세요 (한글 50~120자 내외)" : "답안을 입력하세요 (한글 10~15자 내외)"}
-                                        className={`subjective-quiz-textarea w-full bg-slate-900 border focus:border-slate-500 rounded-xl pl-3 pr-[60px] py-2 text-[14px] sm:text-[16px] focus:outline-none transition-all resize-none overflow-hidden ${getSubjectiveColorClasses(idx, isRevd)}`}
-                                      />
-                                    {idx !== 1 && tableGradingResults[`${idx}_INPUT`]?.score !== undefined && (() => {
-                                      const displayScore = Math.round(((tableGradingResults[`${idx}_INPUT`].score / 10) * W) * 10) / 10;
-                                      const isLoading = gradingLoading[idx];
-                                      return (
-                                        <button
-                                          disabled={isLoading}
-                                          onClick={async (e) => {
-                                            e.stopPropagation();
-                                            if (isLoading) return;
-                                            await gradeSubjectiveQuestion(idx, q, true);
-                                            setRevealedQuestions(prev => ({ ...prev, [idx]: true }));
-                                          }}
-                                          title="클릭 시 이 문항을 재평가합니다"
-                                          className={`absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 select-none z-10 font-black text-[10px] text-amber-400 bg-transparent border-0 cursor-pointer hover:underline ${
-                                            isLoading ? 'animate-pulse' : ''
-                                          }`}
-                                          style={{ outline: 'none' }}
-                                        >
-                                          {isLoading ? (
-                                            <span className="flex items-center gap-1">
-                                              <svg className="animate-spin h-3 w-3 text-amber-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                              </svg>
-                                              ...
-                                            </span>
-                                          ) : (
-                                            `${displayScore}점 ↻`
-                                          )}
-                                        </button>
-                                      );
-                                    })()}
-
-
-</div>
-                                </div>
-                                {isRevd && tableGradingResults[`${idx}_INPUT`] && (
-                                  <div className="mt-2 p-0 sm:p-2.5 select-text text-left animate-fade-in text-slate-100 text-[14px] sm:text-[16px]">
-                                    <div className="text-[14px] sm:text-[16px] font-black flex justify-between items-center mb-0.5">
-                                      <span className={getSubjectiveTextColorClass(idx)}>{getSubjectiveStatusText(idx)}</span>
-                                    </div>
-                                    <div className="text-[14px] sm:text-[16px] leading-relaxed opacity-90"><LatexRenderer text={tableGradingResults[`${idx}_INPUT`].reason} katexLoaded={katexLoaded} isMarkdown={true} highlightBold={true} /></div>
-                                    <div className="mt-1.5 pt-1.5 border-t border-current/10 text-[14px] sm:text-[16px] select-text model-answer-section">
-                                      <span className="font-extrabold">💡 모범 답안:</span>
-                                      <div className="mt-1 text-[14px] sm:text-[16px] text-slate-200 leading-relaxed">
-                                        <LatexRenderer 
-                                          text={
-                                            (() => {
-                                              const ans = getCanonicalModelAnswer(q);
-                                              const grading = tableGradingResults[`${idx}_INPUT`];
-                                              let baseAns = (grading?.suggestedModelAnswer && !/^(success|ok|true|false)$/i.test(grading.suggestedModelAnswer.trim()))
-                                                ? grading.suggestedModelAnswer
-                                                : ans;
-                                              baseAns = stripHtmlTagsFromRawData(baseAns);
-                                              return baseAns;
-                                            })()
-                                          } 
-                                          katexLoaded={katexLoaded} 
-                                          isMarkdown={true} 
-                                          highlightBold={true} 
-                                          enableAddFormula={true} 
-                                        />
-                                      </div>
-                                    </div>
-                                    {q.concept && (!q.formula || q.concept !== getCanonicalModelAnswer(q)) && (
-                                      <div className="mt-2 pt-2 border-t border-current/10 text-[14px] sm:text-[16px] select-text">
-                                        <span className="font-extrabold text-indigo-400">💡 핵심 개념:</span>
-                                        <div className="mt-1 text-[14px] sm:text-[16px] text-slate-200 leading-relaxed">
-                                          <LatexRenderer text={q.concept} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} />
-                                        </div>
-                                      </div>
-                                    )}
-                                    {q.explanation && (
-                                      <div className="mt-2 pt-2 border-t border-current/10 text-[14px] sm:text-[16px] select-text">
-                                        <span className="font-extrabold text-amber-400">📝 해설:</span>
-                                        <div className="mt-1 text-[14px] sm:text-[16px] text-slate-200 leading-relaxed">
-                                          <LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" />
-                                        </div>
-                                      </div>
-                                    )}
-                                    {!isFlowchartQuestion(idx, q, false) && (
-                                      <div className="mt-2.5 pt-2.5 border-0 sm:border-t sm:border-current/10 text-left">
-                                        {renderCardTutorChat(rKey, q)}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                              {!isRevd && !isFlowchartQuestion(idx, q, false) ? (
-                                <button
-                                  onClick={async () => {
-                                    if (gradingLoading[idx]) return;
-                                    await gradeSubjectiveQuestion(idx, q);
-                                    setRevealedQuestions(prev => ({ ...prev, [idx]: true }));
-                                  }}
-                                  className={`w-full py-3 bg-slate-600 hover:bg-slate-500 text-white border border-slate-500/50 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-slate-600/10 font-black ${
-                                    gradingLoading[idx] ? 'opacity-50 pointer-events-none' : ''
-                                  }`}
-                                >
-                                  {gradingLoading[idx] ? 'AI 채점 진행 중...' : '제출하고 채점하기 →'}
-                                </button>
-                              ) : (
-                                false && (
-                                  <div className="md:bg-blue-950/40 md:border md:border-blue-500/30 md:rounded-xl md:p-4 p-0 bg-transparent border-0 space-y-2">
-                                    <div className="flex justify-between items-center text-[11px] font-black text-amber-400">
-                                      <span>📝 상세 해설</span>
-                                      <button
-                                        onClick={() => setRevealedQuestions(prev => ({ ...prev, [idx]: false }))}
-                                        className="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded transition-colors cursor-pointer font-bold"
-                                        title="답안 접기"
-                                      >
-                                        접기 ✕
-                                      </button>
-                                    </div>
-                                    {q.concept && (
-                                      <div className="space-y-1 text-left">
-                                        <span className="text-[10px] font-black text-indigo-400">💡 핵심 개념: </span>
-                                        <div className="text-sm text-slate-200 leading-relaxed"><LatexRenderer text={q.concept} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} /></div>
-                                      </div>
-                                    )}
-                                    {q.explanation && (
-                                      <div className="space-y-1 text-left pt-2 border-t border-amber-500/10">
-                                        <span className="text-[10px] font-black text-amber-400">📝 해설: </span>
-                                        <div className="text-sm text-slate-200 leading-relaxed"><LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" /></div>
-                                      </div>
-                                    )}
-                                    {renderCardTutorChat(rKey, q)}
-                                  </div>
-                                )
-                              )}
-                            </div>
-                          ) : (
-                            isRevd && (
-                              <div className="md:bg-blue-950/40 md:border md:border-blue-500/30 md:rounded-xl md:p-4 p-0 bg-transparent border-0 space-y-2 model-answer-section">
-                                <div className="flex justify-between items-center text-[11px] font-black text-amber-400">
-                                  <span>📝 모범 답안</span>
-                                </div>
-                                {q.concept && (
-                                  <div className="space-y-1">
-                                    <span className="text-[10px] font-black text-indigo-400">💡 핵심 개념: </span>
-                                    <div className="text-sm text-slate-200 leading-relaxed"><LatexRenderer text={q.concept} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} /></div>
-                                  </div>
-                                )}
-                                {q.formula && (
-                                  <div className="space-y-1 pt-2 border-t border-amber-500/10">
-                                    <span className="text-[10px] font-black text-rose-400">📐 공식/개념도: </span>
-                                    <div className="text-sm text-slate-200 leading-relaxed bg-slate-900/40 p-4 rounded-xl border border-slate-800/40 my-1 text-left w-full"><LatexRenderer text={q.formula} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} /></div>
-                                  </div>
-                                )}
-                                {!q.concept && !q.formula && (
-                                  <div className="text-sm text-slate-200 leading-relaxed"><LatexRenderer text={q.answer || '답안 없음'} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} /></div>
-                                )}
-                              </div>
-                            )
-                          )
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-
-                  {(aiQuestions.length > 0 || selectedTopic?.isReadOnly) && (
-                    <div className="quiz-card-item text-center py-6">
-                      <div className="flex justify-center gap-3 flex-wrap">
-                        {selectedTopic?.isReadOnly ? (
-                          <>
-                            <button
-                              onClick={handleCloseReadOnlyQuiz}
-                              className="inline-flex items-center gap-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-slate-650 rounded-2xl px-8 py-4 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer shadow-lg group font-bold text-white text-xs"
-                              title="복습 화면을 닫습니다."
-                            >
-                              <span>닫기</span>
-                            </button>
-                            <button
-                              onClick={handleReadOnlyScoreUpdate}
-                              className="inline-flex items-center gap-3 bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 hover:border-emerald-450 rounded-2xl px-8 py-4 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer shadow-lg group font-bold text-white text-xs"
-                              title="채점 점수를 최종 점수로 업데이트합니다."
-                            >
-                              <span>점수 업데이트</span>
-                            </button>
-                          </>
-                        ) : (
-                          aiQuestions.length > 0 && (
-                            <button
-                              onClick={handleQuizCompleteClick}
-                              className="inline-flex items-center gap-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-slate-650 rounded-2xl px-8 py-4 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer shadow-lg group font-bold text-white text-xs"
-                              title="복습 완료 처리 및 점수 저장"
-                            >
-                              <Award size={20} className="text-emerald-400" />
-                              <span>확인 및 완료</span>
-                            </button>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Middle: Gutter (Takes exactly 50px width on Desktop) */}
-          <div 
-            onMouseDown={startResize}
-            onTouchStart={startResize}
-            style={{ touchAction: 'none' }}
-            className={`${isDesktop ? 'flex md:w-[50px]' : 'hidden'} h-full shrink-0 relative items-center justify-center bg-slateCustom-950/20 cursor-col-resize select-none hover:bg-slate-800/25 active:bg-violet-500/10 transition-colors group`}
-          >
-            <div className="absolute inset-y-0 w-px bg-slate-800/80 group-hover:bg-slate-700/80 group-active:bg-violet-500/50 transition-colors pointer-events-none" />
-            {/* Floating Scroll Button Capsule (Floats beautifully in the center of the empty gutter) */}
-            <div 
-              className="flex flex-col gap-2.5 p-2 rounded-full bg-slateCustom-950/90 border border-slate-700/40 backdrop-blur-xl shadow-[0_12px_40px_rgba(0,0,0,0.9)] hover:shadow-slate-500/10 hover:border-slate-500/30 select-none z-30 transition-all duration-300 hover:scale-105 cursor-default"
-              title="문제 위/아래 이동"
-            >
-              <button 
-                onClick={(e) => { e.stopPropagation(); handleScrollQuestion('up'); }}
-                className="p-2 sm:p-2.5 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white transition-all duration-300 active:scale-90 shadow-md border border-slate-700/60 hover:border-slate-500 hover:shadow-slate-700/30 cursor-pointer flex items-center justify-center group/btn"
-                title="이전 문제로 스크롤"
-              >
-                <ChevronUp size={14} className="group-hover/btn:-translate-y-0.5 transition-transform" />
-              </button>
-              
-              <button 
-                onClick={(e) => { e.stopPropagation(); handleScrollQuestion('down'); }}
-                className="p-2 sm:p-2.5 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white transition-all duration-300 active:scale-90 shadow-md border border-slate-700/60 hover:border-slate-500 hover:shadow-slate-700/30 cursor-pointer flex items-center justify-center group/btn"
-                title="다음 문제로 스크롤"
-              >
-                <ChevronDown size={14} className="group-hover/btn:translate-y-0.5 transition-transform" />
-              </button>
-            </div>
-          </div>
-
-          <AiTutorSidebar
-            isDesktop={isDesktop}
-            isMobileLandscape={isMobileLandscape}
-            isMobileVisible={reviewMobileTab === 'tutor'}
-            headerActionsSlot={
-              <>
-                    {selectedTopic && (
-                      <div className="hidden md:flex items-center gap-1.5 mr-1.5">
-                        <button
-                          onClick={handleOpenManageTopicInstructionsModal}
-                          className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-amber-950/80 hover:bg-amber-900 text-amber-300 hover:text-white border border-amber-500/40 transition-all cursor-pointer active:scale-95 shadow-md"
-                          title="토픽 전용 문제 출제 지침을 관리합니다."
-                        >
-                          지침
-                        </button>
-                        {selectedTopic.pdf_name && !(selectedTopic.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_')) && (
-                          <button
-                            onClick={handleOpenOriginalReport}
-                            className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-violet-950/80 hover:bg-violet-900 text-violet-300 hover:text-white border border-violet-500/40 transition-all cursor-pointer active:scale-95 shadow-md"
-                            title="원본 보고서 파일(HTML/PDF) 팝업 열기"
-                          >
-                            원
-                          </button>
-                        )}
-                        {!(selectedTopic.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_')) && (() => {
-                          const isSlideGen = !!generatingSlideTopicIds[String(selectedTopic.id)];
-                          return (
-                            <button
-                              onClick={() => handleOpenTopicSlides(selectedTopic.id, selectedTopic.title)}
-                              className={`px-2.5 py-1 text-[10px] font-black rounded-lg ${
-                                isSlideGen
-                                  ? 'bg-amber-900/90 text-amber-200 border-amber-400 animate-pulse'
-                                  : 'bg-gradient-to-r from-amber-950/80 to-orange-950/80 hover:from-amber-900 hover:to-orange-900 text-amber-300 hover:text-white border border-amber-500/40'
-                              } transition-all cursor-pointer active:scale-95 shadow-md flex items-center gap-1`}
-                              title={isSlideGen ? "백그라운드에서 5장 슬라이드 작성 중... (클릭하여 현황 확인)" : "토픽 5장 슬라이드 자료(NotebookLM PPT) 보기"}
-                            >
-                              {isSlideGen ? (
-                                <RefreshCw size={11} className="text-amber-400 animate-spin flex-shrink-0" />
-                              ) : (
-                                <Presentation size={11} className="text-amber-400 flex-shrink-0" />
-                              )}
-                              <span>{isSlideGen ? 'PPT ⏳' : 'PPT'}</span>
-                            </button>
-                          );
-                        })()}
-
-                        <button
-                          type="button"
-                          onClick={handleTogglePreferredModel}
-                          className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-500/40 transition-all cursor-pointer active:scale-95 shadow-md select-none"
-                          title="단계별 API 모델 설정 (Claude / 3.5 Lite · 3.8 Flash · 4 Hydrogen · Helium · 4 Neon · 4 Carbon)"
-                        >
-                          API
-                        </button>
-                        <button
-                          onClick={async () => { 
-                            if (!window.confirm("문제를 종료하고 초기화하시겠습니까? (재개 시 새 문제 생성)")) return;
-                            if (selectedTopic?.id) {
-                              const deleteUrl = selectedTopic.schedule_id
-                                ? `${API_BASE}/api/session/review/topic/${selectedTopic.id}?scheduleId=${selectedTopic.schedule_id}`
-                                : `${API_BASE}/api/session/review/topic/${selectedTopic.id}`;
-                              try {
-                                await fetch(deleteUrl, { method: 'DELETE' });
-                              } catch (e) {
-                                console.warn('세션 초기화 실패:', e);
-                              }
-
-                              // Remove both schedule-specific and topic-specific progress keys and session IDs to guarantee complete cleanup
-                              const sId = selectedTopic.schedule_id;
-                              if (sId) {
-                                localStorage.removeItem(`anti_review_progress_sched_${sId}`);
-                                localStorage.removeItem(`anti_session_id_${selectedTopic.id}_${sId}`);
-                              }
-                              localStorage.removeItem(`anti_review_progress_${selectedTopic.id}`);
-                              localStorage.removeItem(`anti_session_id_${selectedTopic.id}_9999`);
-                            }
-                            localStorage.removeItem('anti_last_active_review');
-                            setLastActiveReview(null);
-                            setSelectedTopic(null);
-                            setAiQuestions([]);
-                            setRevealedQuestions({});
-                            setSelectedAnswers({});
-                            setOpenSections({});
-                            setReviewOptionExplanations({});
-                            setTableAnswers({});
-                            setTableGradingResults({});
-                            setTutorAnswers({});
-                            setTutorInputText({});
-                            setShowAnswersState({});
-                            setExamShowAnswersState({});
-                            setChatHistory([]);
-                            setIsFallback(false);
-                            setAiError('');
-                            lastQuizTopicId.current = null; 
-                            lastQuizScheduleId.current = null; 
-                          }}
-                          className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 hover:bg-slate-700/50 transition-all cursor-pointer active:scale-95 shadow-md"
-                          title="문제 초기화 (재개 시 새 문제 생성)"
-                        >
-                          종료
-                        </button>
-                        <button
-                          onClick={() => { 
-                            savedQuizScroll.current = quizBodyRef.current?.scrollTop || 0;
-                            flushQuizScrollSave();
-                            setSelectedTopic(null); 
-                          }}
-                          className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-slateCustom-900 text-slate-300 hover:text-white border border-slate-800 hover:bg-slate-800/50 transition-all cursor-pointer active:scale-95 shadow-md"
-                        >
-                          닫기
-                        </button>
-                      </div>
-                    )}
-                    {/* 두문자/개요 통합 버튼 + 팝업 */}
-                    <div className="relative hidden md:flex items-center mr-1">
-                      <button
-                        onClick={() => setShowMemoryTypeSelectPopup(prev => !prev)}
-                        className="px-2.5 py-1 text-[10px] font-black rounded-lg transition-all cursor-pointer active:scale-95 shadow-md flex items-center justify-center bg-slateCustom-900 text-violet-400 hover:text-violet-300 border border-slate-800/80 hover:bg-slate-800/50"
-                        title="두문자 또는 개요 생성 팝업 열기"
-                      >
-                        두·개
-                      </button>
-                      {showMemoryTypeSelectPopup && (
-                        <>
-                          <div className="fixed inset-0 z-[200]" onClick={() => setShowMemoryTypeSelectPopup(false)} />
-                          <div className="absolute right-0 top-full mt-1.5 z-[201] bg-slate-900 border border-slate-700/60 rounded-xl shadow-2xl overflow-hidden min-w-[110px] animate-fadeIn">
-                            <button
-                              onClick={() => { setShowMemoryTypeSelectPopup(false); handleAcronymPromptRequest('sidebar'); }}
-                              className="flex items-center gap-2 w-full px-4 py-2.5 text-xs font-black text-emerald-400 hover:bg-emerald-950/40 hover:text-emerald-300 transition-colors cursor-pointer"
-                            >
-                              <span>두문자</span>
-                            </button>
-                            <div className="h-px bg-slate-800" />
-                            <button
-                              onClick={() => { setShowMemoryTypeSelectPopup(false); handleOverviewPromptRequest(); }}
-                              className="flex items-center gap-2 w-full px-4 py-2.5 text-xs font-black text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 transition-colors cursor-pointer"
-                            >
-                              <span>개요</span>
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-              </>
-            }
-            subHeaderSlot={
-              selectedTopic ? (
-                <div className="mt-1 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleGenerateTopicProblem(selectedTopic)}
-                    disabled={isChatLoading}
-                    className="flex-grow flex items-center justify-center py-1.5 px-1.5 rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 hover:border-amber-500/30 transition-all active:scale-98 text-[10px] font-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <span>문제 출제</span>
-                  </button>
-                </div>
-              ) : null
-            }
-            showFloatingCalculator={showFloatingCalculator}
-            toggleOrFocusCalculator={toggleOrFocusCalculator}
-            handleTogglePreferredModel={handleTogglePreferredModel}
-            onExitToMain={async () => {
-              savedQuizScroll.current = quizBodyRef.current?.scrollTop || 0;
-              flushQuizScrollSave();
-              if (selectedTopic?.isReadOnly) {
-                setSelectedTopic(null);
-              } else {
-                forceSaveActiveSessions();
-                setSelectedTopic(null);
-              }
-            }}
-            chatBodyRef={chatBodyRef}
-            chatHistory={chatHistory}
-            setChatHistory={setChatHistory}
-            setTutorAnswers={setTutorAnswers}
-            setTutorInputText={setTutorInputText}
-            setAttachedImage={setAttachedImage}
-            setRealTimeChatHistory={setRealTimeChatHistory}
-            forceSaveActiveSessions={forceSaveActiveSessions}
-            katexLoaded={katexLoaded}
-            tutorAttachedFormula={tutorAttachedFormula}
-            setTutorAttachedFormula={setTutorAttachedFormula}
-            isChatLoading={isChatLoading}
-            attachedImages={attachedImages}
-            handleRemoveAttachedImage={handleRemoveAttachedImage}
-            handleClearAttachedImage={handleClearAttachedImage}
-            composerRef={sidebarChatInputRef}
-            chatInputRef={chatInputRef}
-            fileInputRef={tutorFileInputRef}
-            handleComposerSubmit={handleComposerSubmit}
-            handleComposerImageAttach={handleComposerImageAttach}
-            handleComposerPasteImage={handleComposerPasteImage}
-            accentTheme="violet"
-            composerTheme="violet"
-            userBubbleClass="tutor-msg-text px-3 py-2 rounded-2xl max-w-[90%] leading-relaxed bg-indigo-600 text-white rounded-br-sm min-w-0"
-            modelBubbleClass="tutor-msg-text leading-relaxed text-slate-200 md:bg-slate-800 md:border md:border-slate-700 md:rounded-bl-sm md:px-3 md:py-2 md:rounded-2xl md:max-w-[99%] bg-transparent border-0 p-0 max-w-full w-full min-w-0 [&_svg]:w-full [&_svg]:max-w-full [&_svg]:h-auto"
-          />
-
-          </div>
-        </div>
-      </div>
+        <ChunkErrorBoundary fullScreen onClose={() => setSelectedTopic(null)}>
+          <React.Suspense fallback={FULL_SCREEN_FALLBACK}>
+            <ReviewModal
+              activeTutorInputKey={activeTutorInputKey}
+              adjustingInputKey={adjustingInputKey}
+              adjustingLoading={adjustingLoading}
+              adjustingText={adjustingText}
+              aiProgressMessage={aiProgressMessage}
+              aiProgressPercent={aiProgressPercent}
+              aiQuestions={aiQuestions}
+              attachedImages={attachedImages}
+              cellGradingLoading={cellGradingLoading}
+              chatBodyRef={chatBodyRef}
+              chatHistory={chatHistory}
+              chatInputRef={chatInputRef}
+              evaluatingJitKeys={evaluatingJitKeys}
+              examTableGradingResults={examTableGradingResults}
+              examTopic={examTopic}
+              floatedTableId={floatedTableId}
+              flushQuizScrollSave={flushQuizScrollSave}
+              forceSaveActiveSessions={forceSaveActiveSessions}
+              generatingSlideTopicIds={generatingSlideTopicIds}
+              generatingTopicId={generatingTopicId}
+              getDisplayReviewScore={getDisplayReviewScore}
+              getSubjectiveColorClasses={getSubjectiveColorClasses}
+              getSubjectiveContainerClasses={getSubjectiveContainerClasses}
+              getSubjectiveStatusText={getSubjectiveStatusText}
+              getSubjectiveTextColorClass={getSubjectiveTextColorClass}
+              getTableBannerStatusText={getTableBannerStatusText}
+              getTableBannerTitleClasses={getTableBannerTitleClasses}
+              getTableContainerClasses={getTableContainerClasses}
+              gradeAcronymQuestion={gradeAcronymQuestion}
+              gradeSubjectiveQuestion={gradeSubjectiveQuestion}
+              gradeTableQuestion={gradeTableQuestion}
+              gradingLoading={gradingLoading}
+              handleAcronymPromptRequest={handleAcronymPromptRequest}
+              handleAdjustQuestion={handleAdjustQuestion}
+              handleAskCardTutor={handleAskCardTutor}
+              handleClearAttachedImage={handleClearAttachedImage}
+              handleCloseReadOnlyQuiz={handleCloseReadOnlyQuiz}
+              handleComposerImageAttach={handleComposerImageAttach}
+              handleComposerPasteImage={handleComposerPasteImage}
+              handleComposerSubmit={handleComposerSubmit}
+              handleEvaluateJitAnswer={handleEvaluateJitAnswer}
+              handleGenerateTopicProblem={handleGenerateTopicProblem}
+              handleOpenAnswerPopup={handleOpenAnswerPopup}
+              handleOpenManageTopicInstructionsModal={handleOpenManageTopicInstructionsModal}
+              handleOpenOriginalReport={handleOpenOriginalReport}
+              handleOpenTopicSlides={handleOpenTopicSlides}
+              handleOverviewPromptRequest={handleOverviewPromptRequest}
+              handlePullToRefreshReload={handlePullToRefreshReload}
+              handleQuizCompleteClick={handleQuizCompleteClick}
+              handleReadOnlyScoreUpdate={handleReadOnlyScoreUpdate}
+              handleRegenerateQuestion={handleRegenerateQuestion}
+              handleRemoveAttachedImage={handleRemoveAttachedImage}
+              handleRequestHint={handleRequestHint}
+              handleRequestOptionExplanation={handleRequestOptionExplanation}
+              handleResetSingleReviewAnswer={handleResetSingleReviewAnswer}
+              handleScrollQuestion={handleScrollQuestion}
+              handleSwipeTouchEnd={handleSwipeTouchEnd}
+              handleSwipeTouchStart={handleSwipeTouchStart}
+              handleToggleFeedback={handleToggleFeedback}
+              handleTogglePreferredModel={handleTogglePreferredModel}
+              isChatLoading={isChatLoading}
+              isDesktop={isDesktop}
+              isDesktopNavOpen={isDesktopNavOpen}
+              isMobileLandscape={isMobileLandscape}
+              isSavingSession={isSavingSession}
+              isTabletScreen={isTabletScreen}
+              katexLoaded={katexLoaded}
+              lastQuizScheduleId={lastQuizScheduleId}
+              lastQuizScrollbarClickTime={lastQuizScrollbarClickTime}
+              lastQuizTopicId={lastQuizTopicId}
+              lastSyncStateRef={lastSyncStateRef}
+              loadingAI={loadingAI}
+              pdfjsLoaded={pdfjsLoaded}
+              questionFeedback={questionFeedback}
+              quizBodyRef={quizBodyRef}
+              quizScrollSaverRef={quizScrollSaverRef}
+              refreshActiveReviewSession={refreshActiveReviewSession}
+              regeneratingReview={regeneratingReview}
+              renderCardTutorChat={renderCardTutorChat}
+              renderDetailedAcronymFeedback={renderDetailedAcronymFeedback}
+              renderDetailedTableFeedback={renderDetailedTableFeedback}
+              revealedQuestions={revealedQuestions}
+              revealedQuestionsRef={revealedQuestionsRef}
+              reviewMobileTab={reviewMobileTab}
+              reviewOptionExplanations={reviewOptionExplanations}
+              reviewPull={reviewPull}
+              reviewQuizHandlers={reviewQuizHandlers}
+              reviewRefreshing={reviewRefreshing}
+              reviewSessionId={reviewSessionId}
+              reviewSplitContainerRef={reviewSplitContainerRef}
+              reviewTouchStartY={reviewTouchStartY}
+              savedQuizScroll={savedQuizScroll}
+              scrollToLastSolvedQuestion={scrollToLastSolvedQuestion}
+              selectedAnswers={selectedAnswers}
+              selectedTopic={selectedTopic}
+              setActiveTutorInputKey={setActiveTutorInputKey}
+              setAdjustingInputKey={setAdjustingInputKey}
+              setAdjustingText={setAdjustingText}
+              setAiError={setAiError}
+              setAiQuestions={setAiQuestions}
+              setAttachedImage={setAttachedImage}
+              setChatHistory={setChatHistory}
+              setExamShowAnswersState={setExamShowAnswersState}
+              setFloatedTableId={setFloatedTableId}
+              setFocusedQuestion={setFocusedQuestion}
+              setIsFallback={setIsFallback}
+              setLastActiveReview={setLastActiveReview}
+              setOpenSections={setOpenSections}
+              setRealTimeChatHistory={setRealTimeChatHistory}
+              setRevealedQuestions={setRevealedQuestions}
+              setReviewMobileTab={setReviewMobileTab}
+              setReviewOptionExplanations={setReviewOptionExplanations}
+              setReviewPull={setReviewPull}
+              setReviewRefreshing={setReviewRefreshing}
+              setSelectedAnswers={setSelectedAnswers}
+              setSelectedTopic={setSelectedTopic}
+              setShowAiHistoryModal={setShowAiHistoryModal}
+              setShowAnswersState={setShowAnswersState}
+              setShowMemoryTypeSelectPopup={setShowMemoryTypeSelectPopup}
+              setShowMobileReviewMemoryPopup={setShowMobileReviewMemoryPopup}
+              setTableAnswers={setTableAnswers}
+              setTableGradingResults={setTableGradingResults}
+              setTutorAnswers={setTutorAnswers}
+              setTutorAttachedFormula={setTutorAttachedFormula}
+              setTutorCollapsed={setTutorCollapsed}
+              setTutorInputText={setTutorInputText}
+              showExam={showExam}
+              showFloatingCalculator={showFloatingCalculator}
+              showMemoryTypeSelectPopup={showMemoryTypeSelectPopup}
+              showMobileReviewMemoryPopup={showMobileReviewMemoryPopup}
+              showNotification={showNotification}
+              sidebarChatInputRef={sidebarChatInputRef}
+              stableGradeSingleAcronymCell={stableGradeSingleAcronymCell}
+              stableGradeSingleTableCell={stableGradeSingleTableCell}
+              startResize={startResize}
+              syncReviewSessionImmediately={syncReviewSessionImmediately}
+              tableAnswers={tableAnswers}
+              tableAnswersRef={tableAnswersRef}
+              tableGradingResults={tableGradingResults}
+              tabletNavHidden={tabletNavHidden}
+              toggleOrFocusCalculator={toggleOrFocusCalculator}
+              tutorAnswers={tutorAnswers}
+              tutorAttachedFormula={tutorAttachedFormula}
+              tutorCollapsed={tutorCollapsed}
+              tutorFileInputRef={tutorFileInputRef}
+              tutorInputText={tutorInputText}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
-      {/* 💡 힌트 보기 모달 (Hint Modal) -> Non-blocking 팝업으로 재설계 */}
-      {showHintModal && (
-        <div 
-          className="fixed right-4 top-24 z-[200] w-full max-w-sm bg-slateCustom-900 border border-white/20 rounded-2xl overflow-hidden shadow-2xl p-5 space-y-3 animate-scale-up text-left" 
-          style={{ transform: `translate(${hintModalPos.x}px, ${hintModalPos.y}px)` }}
-        >
-            {/* Modal Header */}
-            <div 
-              className="flex items-center justify-between pb-2 border-b border-slate-800 cursor-move select-none"
-              onMouseDown={handleHintHeaderMouseDown}
-              onTouchStart={handleHintHeaderTouchStart}
-            >
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 bg-amber-500/10 text-amber-400 rounded-lg">
-                  <Brain size={18} className="text-amber-500 animate-pulse" />
-                </div>
-                <h3 className="text-sm font-extrabold text-white">💡 문제 풀이 힌트</h3>
-              </div>
-              <button
-                onClick={() => setShowHintModal(false)}
-                className="w-6 h-6 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 flex items-center justify-center transition-all cursor-pointer"
-              >
-                <X size={14} />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="py-2 text-slate-300 leading-relaxed text-xs max-h-[60vh] overflow-y-auto min-h-[100px] flex flex-col justify-center select-text">
-              {isHintLoading ? (
-                <div className="flex flex-col items-center justify-center py-6 gap-2 w-full">
-                  <div className="w-5 h-5 border-2 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
-                  <span className="text-[10px] text-amber-400 font-bold animate-pulse">{getModelDisplayName(getStageModel('tutor'))} 모델이 힌트를 생성 중입니다...</span>
-                </div>
-              ) : (
-                <div className="whitespace-pre-wrap prose prose-invert prose-xs max-w-none">
-                  {hintText ? (
-                    <LatexRenderer text={hintText} katexLoaded={katexLoaded} />
-                  ) : (
-                    '생성된 힌트가 없습니다.'
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex justify-end pt-2 border-t border-slate-800">
-              <button
-                onClick={() => setShowHintModal(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer"
-              >
-                닫기
-              </button>
-            </div>
-          </div>
-        )
-      }
-
-      {/* ⚙️ 공학/채점/문제생성/락스크린/기타/토픽 전용 지침 통합 관리 모달 */}
-      <StandardsManagerModal manager={engineeringStandardsMgr} />
-      <StandardsManagerModal manager={gradingStandardsMgr} />
-      <StandardsManagerModal manager={generationStandardsMgr} />
-      <StandardsManagerModal manager={lockscreenStandardsMgr} />
-      <StandardsManagerModal manager={otherStandardsMgr} />
-      <StandardsManagerModal manager={topicInstructionsMgr} />
-
-      {formulaConfirmTarget && (
-        <div className="fixed inset-0 z-[200000] overflow-y-auto flex items-center justify-center p-4 bg-black/35 transition-all duration-300 animate-fade-in">
-          <div className="w-full max-w-[340px] bg-slateCustom-900 border border-white/20 rounded-2xl overflow-hidden shadow-2xl p-5 text-center space-y-4 animate-scale-up">
-            
-            {/* Modal Icon and Title */}
-            <div className="flex flex-col items-center gap-2.5">
-              <div className="p-2.5 bg-violet-500/10 text-violet-400 rounded-full">
-                <Brain size={22} className="text-violet-500 animate-pulse" />
-              </div>
-              <h3 className="text-base font-extrabold text-white">
-                {formulaConfirmTarget.source === 'tutor' ? '필수공식 추가' : '수식 선택 작업'}
-              </h3>
-              <p className="text-[11px] text-slate-400 leading-relaxed font-semibold">
-                {formulaConfirmTarget.source === 'tutor' 
-                  ? '선택한 수식을 필수공식 리스트에 추가하시겠습니까?' 
-                  : '선택한 수식에 대해 수행할 작업을 골라주세요.'}
-              </p>
-              <div className="bg-slateCustom-950/60 p-3 border border-slate-800/80 rounded-xl w-full text-center overflow-x-auto select-text">
-                <LatexRenderer text={`$$${formulaConfirmTarget.math}$$`} katexLoaded={katexLoaded} />
-              </div>
-            </div>
-
-            {/* Buttons */}
-            <div className="flex flex-col gap-2 w-full">
-              <button
-                onClick={() => {
-                  const target = formulaConfirmTarget;
-                  setFormulaConfirmTarget(null);
-                  handleAddSpecificFormula(target.math, target.fullText);
-                }}
-                className="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-[1.02] active:scale-98 cursor-pointer shadow-md shadow-violet-600/10"
-              >
-                필수공식 추가하기
-              </button>
-              <button
-                onClick={() => {
-                  const target = formulaConfirmTarget;
-                  setFormulaConfirmTarget(null);
-                  
-                  // Switch tabs on mobile
-                  setReviewMobileTab('tutor');
-                  setExamMobileTab('tutor');
-
-                  // Set sidebar tutor's attached formula
-                  setTutorAttachedFormula(target.math);
-
-                  // Scroll chat body to bottom and focus the sidebar input field
-                  setTimeout(() => {
-                    if (chatBodyRef.current) {
-                      chatBodyRef.current.scrollTop = chatBodyRef.current.scrollHeight;
-                    }
-                    sidebarChatInputRef.current?.focus();
-                    mobileChatInputRef.current?.focus();
-                  }, 150);
-                }}
-                className="w-full py-2.5 rounded-xl bg-slate-300 hover:bg-slate-200 text-slate-900 font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-[1.02] active:scale-98 cursor-pointer shadow-md shadow-slate-300/10"
-              >
-                AI 튜터로 전송
-              </button>
-              <button
-                onClick={() => {
-                  const target = formulaConfirmTarget;
-                  setFormulaConfirmTarget(null);
-                  
-                  // Open real-time tutor popup
-                  setIsRealTimeTutorOpen(true);
-
-                  // Populate real-time tutor input
-                  setRealTimeTutorInput(prev => {
-                    const suffix = `$${target.math}$`;
-                    return prev ? `${prev} ${suffix}` : suffix;
-                  });
-
-                  // Scroll real-time chat body to bottom and focus the input field
-                  setTimeout(() => {
-                    if (realTimeChatBodyRef.current) {
-                      realTimeChatBodyRef.current.scrollTop = realTimeChatBodyRef.current.scrollHeight;
-                    }
-                    realTimeTutorInputRef.current?.focus();
-                  }, 150);
-                }}
-                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-[1.02] active:scale-98 cursor-pointer shadow-md shadow-indigo-600/10"
-              >
-                AI 팝업튜터로 전송
-              </button>
-              <button
-                onClick={async () => {
-                  const target = formulaConfirmTarget;
-                  setFormulaConfirmTarget(null);
-                  try {
-                    await navigator.clipboard.writeText(target.math);
-                    showNotification('수식이 클립보드에 복사되었습니다.', 'success');
-                  } catch (err) {
-                    showNotification('클립보드 복사에 실패했습니다.', 'error');
-                  }
-                }}
-                className="w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-[1.02] active:scale-98 cursor-pointer shadow-md shadow-slate-700/10"
-              >
-                수식 복사하기
-              </button>
-              <button
-                onClick={() => setFormulaConfirmTarget(null)}
-                className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-extrabold text-xs tracking-wide transition-all duration-200 active:scale-98 cursor-pointer"
-              >
-                취소
-              </button>
-            </div>
-            
-          </div>
-        </div>
+      {(showHintModal || formulaConfirmTarget || formulaAddedTarget || exportAddedTarget || resetConfirmTarget) && (
+        <ChunkErrorBoundary onClose={() => { setShowHintModal(false); setFormulaConfirmTarget(null); setFormulaAddedTarget(null); setExportAddedTarget(null); setResetConfirmTarget(null); }}>
+          <React.Suspense fallback={null}>
+            <MidConfirmModals
+              StandardsManagerModal={StandardsManagerModal}
+              chatBodyRef={chatBodyRef}
+              engineeringStandardsMgr={engineeringStandardsMgr}
+              exportAddedTarget={exportAddedTarget}
+              formulaAddedTarget={formulaAddedTarget}
+              formulaConfirmTarget={formulaConfirmTarget}
+              generationStandardsMgr={generationStandardsMgr}
+              getStageModel={getStageModel}
+              gradingStandardsMgr={gradingStandardsMgr}
+              handleAddSpecificFormula={handleAddSpecificFormula}
+              handleHintHeaderMouseDown={handleHintHeaderMouseDown}
+              handleHintHeaderTouchStart={handleHintHeaderTouchStart}
+              handleResetReview={handleResetReview}
+              hintModalPos={hintModalPos}
+              hintText={hintText}
+              isHintLoading={isHintLoading}
+              katexLoaded={katexLoaded}
+              lockscreenStandardsMgr={lockscreenStandardsMgr}
+              mobileChatInputRef={mobileChatInputRef}
+              otherStandardsMgr={otherStandardsMgr}
+              realTimeChatBodyRef={realTimeChatBodyRef}
+              realTimeTutorInputRef={realTimeTutorInputRef}
+              resetConfirmTarget={resetConfirmTarget}
+              setExamMobileTab={setExamMobileTab}
+              setExportAddedTarget={setExportAddedTarget}
+              setFormulaAddedTarget={setFormulaAddedTarget}
+              setFormulaConfirmTarget={setFormulaConfirmTarget}
+              setFormulaSubTab={setFormulaSubTab}
+              setIsRealTimeTutorOpen={setIsRealTimeTutorOpen}
+              setRealTimeTutorInput={setRealTimeTutorInput}
+              setResetConfirmTarget={setResetConfirmTarget}
+              setReviewMobileTab={setReviewMobileTab}
+              setSelectedTopic={setSelectedTopic}
+              setShowAcronymPromptModal={setShowAcronymPromptModal}
+              setShowAnswerSheet={setShowAnswerSheet}
+              setShowExam={setShowExam}
+              setShowFormulaExam={setShowFormulaExam}
+              setShowHintModal={setShowHintModal}
+              setShowOverviewPromptModal={setShowOverviewPromptModal}
+              setTutorAttachedFormula={setTutorAttachedFormula}
+              setViewMode={setViewMode}
+              showHintModal={showHintModal}
+              showNotification={showNotification}
+              sidebarChatInputRef={sidebarChatInputRef}
+              topicInstructionsMgr={topicInstructionsMgr}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
 
-      {/* 공식 추가 완료 및 이동 확인 모달 (Formula Added Modal) */}
-      {formulaAddedTarget && (
-        <div className="fixed inset-0 z-[200100] overflow-y-auto flex items-center justify-center p-4 bg-black/35 transition-all duration-300 animate-fade-in">
-          <div className="w-full max-w-[340px] bg-slateCustom-900 border border-white/20 rounded-2xl overflow-hidden shadow-2xl p-5 text-center space-y-4 animate-scale-up">
-            
-            {/* Modal Icon and Title */}
-            <div className="flex flex-col items-center gap-2.5">
-              <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-full">
-                <CheckCircle size={22} className="text-emerald-500" />
-              </div>
-              <h3 className="text-base font-extrabold text-white">추가 완료!</h3>
-              <p className="text-[11px] text-slate-400 leading-relaxed font-semibold">
-                [<span className="text-brand-400">{formulaAddedTarget.title}</span>] 공식이 필수공식 리스트에 추가되었습니다.
-              </p>
-              <div className="bg-slateCustom-950/60 p-3 border border-slate-800/80 rounded-xl text-[10.5px] text-emerald-300 font-bold leading-normal w-full">
-                지금 필수공식 탭으로 이동하여 학습/퀴즈를 진행하시겠습니까?
-              </div>
-            </div>
-
-            {/* Buttons */}
-            <div className="flex gap-2.5 justify-center">
-              <button
-                onClick={() => {
-                  setFormulaAddedTarget(null);
-                  setSelectedTopic(null);
-                  setShowExam(false);
-                  setShowAnswerSheet(false);
-                  setShowFormulaExam(true);
-                  setViewMode('dashboard');
-                  setIsRealTimeTutorOpen(false);
-                }}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shadow-md"
-              >
-                이동하기
-              </button>
-              <button
-                onClick={() => setFormulaAddedTarget(null)}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
-              >
-                계속 학습하기
-              </button>
-            </div>
-            
-          </div>
-        </div>
-      )}
-
-      {/* 내보내기 완료 및 이동 확인 모달 (Export Added Modal) */}
-      {exportAddedTarget && (
-        <div className="fixed inset-0 z-[200200] overflow-y-auto flex items-center justify-center p-4 bg-black/35 transition-all duration-300 animate-fade-in">
-          <div className="w-full max-w-[340px] bg-slateCustom-900 border border-white/20 rounded-2xl overflow-hidden shadow-2xl p-5 text-center space-y-4 animate-scale-up">
-            
-            {/* Modal Icon and Title */}
-            <div className="flex flex-col items-center gap-2.5">
-              <div className="p-2.5 bg-emerald-500/10 text-emerald-400 rounded-full">
-                <CheckCircle size={22} className="text-emerald-500" />
-              </div>
-              <h3 className="text-base font-extrabold text-white">내보내기 완료!</h3>
-              <p className="text-[11px] text-slate-400 leading-relaxed font-semibold">
-                [<span className="text-brand-400">{exportAddedTarget.title}</span>] {
-                  exportAddedTarget.type === 'table' ? '표가 필수암기 표 리스트' :
-                  exportAddedTarget.type === 'acronym' ? '앞글자가 필수암기 앞글자 리스트' :
-                  '개요가 필수암기 개요 리스트'
-                }에 추가되었습니다.
-              </p>
-              <div className="bg-slateCustom-950/60 p-3 border border-slate-800/80 rounded-xl text-[10.5px] text-emerald-300 font-bold leading-normal w-full">
-                지금 {
-                  exportAddedTarget.type === 'table' ? '필수암기 표' : 
-                  exportAddedTarget.type === 'acronym' ? '필수암기 앞글자' : 
-                  '필수암기 개요'
-                } 탭으로 이동하여 확인하시겠습니까?
-              </div>
-            </div>
-
-            {/* Buttons */}
-            <div className="flex gap-2.5 justify-center">
-              <button
-                onClick={() => {
-                  const type = exportAddedTarget.type;
-                  setExportAddedTarget(null);
-                  setSelectedTopic(null);
-                  setShowExam(false);
-                  setShowAnswerSheet(false);
-                  setShowFormulaExam(true); // Must be true to show formula view
-                  setViewMode('dashboard'); // Navigation target
-                  setFormulaSubTab(type); // 'table', 'acronym', 'overview'
-                  setIsRealTimeTutorOpen(false);
-                  setShowAcronymPromptModal(false);
-                  setShowOverviewPromptModal(false);
-                }}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shadow-md"
-              >
-                이동하기
-              </button>
-              <button
-                onClick={() => {
-                  setExportAddedTarget(null);
-                  setShowAcronymPromptModal(false);
-                  setShowOverviewPromptModal(false);
-                }}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
-              >
-                현재 화면 대기
-              </button>
-            </div>
-            
-          </div>
-        </div>
-      )}
-
-      {/* 복습 초기화 확인 모달 (Reset Review Confirmation Modal) */}
-      {resetConfirmTarget && (
-        <div className="fixed inset-0 z-[100] overflow-y-auto flex items-center justify-center p-4 bg-slateCustom-950/80 backdrop-blur-sm transition-all duration-300">
-          <div className="w-full max-w-md bg-slateCustom-900 border border-white/20 rounded-3xl overflow-hidden shadow-2xl p-6 text-center space-y-6 animate-scale-up">
-            
-            {/* Modal Icon and Title */}
-            <div className="flex flex-col items-center gap-3">
-              <div className="p-4 bg-amber-500/10 text-amber-400 rounded-full">
-                <RefreshCw size={28} className="animate-spin-slow text-amber-500" />
-              </div>
-              <h3 className="text-lg font-extrabold text-white">복습을 다시 하겠습니까?</h3>
-              <p className="text-xs text-slate-400 leading-relaxed font-semibold">
-                [<span className="text-brand-400">{resetConfirmTarget.topicTitle}</span>]의 <strong>{resetConfirmTarget.round}회차 복습</strong>을 다시 수행하시겠습니까?
-              </p>
-              <div className="bg-slateCustom-950/60 p-3.5 border border-slate-800/80 rounded-2xl text-[11px] text-amber-300 font-bold leading-normal w-full">
-                ※ 완료 상태가 <span className="underline text-amber-400">대기</span>로 환원되며,<br/>
-                <strong>오늘의 복습 리스트</strong>에 해당 항목이 다시 생성됩니다!
-              </div>
-            </div>
-
-            {/* Buttons */}
-            <div className="flex gap-3 justify-center">
-              <button
-                onClick={() => handleResetReview(resetConfirmTarget.scheduleId, resetConfirmTarget.topicTitle, resetConfirmTarget.round)}
-                className="flex-1 px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shadow-md"
-              >
-                예
-              </button>
-              <button
-                onClick={() => setResetConfirmTarget(null)}
-                className="flex-1 px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-extrabold text-xs tracking-wide transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
-              >
-                아니오
-              </button>
-            </div>
-            
-          </div>
-        </div>
-      )}
-
-      <AiControlModals
+      {(showRegenTypeModal || showModelSelectModal || showAiHistoryModal) && (
+        <ChunkErrorBoundary onClose={() => { setShowRegenTypeModal(false); setShowModelSelectModal(false); setShowAiHistoryModal(false); }}>
+          <React.Suspense fallback={null}>
+            <AiControlModals
         aiHistory={aiHistory}
         allowGradingFallback={allowGradingFallback}
         executeRegenerateQuestion={executeRegenerateQuestion}
@@ -18387,4380 +16326,317 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
         showModelSelectModal={showModelSelectModal}
         showRegenTypeModal={showRegenTypeModal}
         stageModels={stageModels}
-      />
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
+      )}
 
-      {/* ===== COMPREHENSIVE EXAM MODAL (70문항) ===== */}
       {showExam && (
-        <div 
-          onTouchStart={handleSwipeTouchStart}
-          onTouchEnd={(e) => handleSwipeTouchEnd(e, examMobileTab, setExamMobileTab)}
-          className={`fixed inset-y-0 right-0 left-0 z-[60] bg-slate-950 flex flex-col ${isDesktop ? 'pc-enlarged-text' : ''} overflow-hidden scrollbar-none-mobile`}
-          style={{
-            paddingLeft: isTabletScreen 
-              ? (tabletNavHidden ? '12px' : '144px')
-              : (isDesktop ? (isDesktopNavOpen ? '144px' : '0px') : '0px'),
-            transition: 'padding-left 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-          }}
-        >
-
-
-{/* Main Layout Area */}
-          <div className="flex-1 flex flex-row min-h-0 w-full overflow-hidden">
-            {/* Layout Split Container (Mobile Portrait: Tab toggle, Mobile Landscape / PC: Side-by-Side) */}
-            <div 
-              ref={examSplitContainerRef}
-              className={`flex-1 flex flex-row overflow-x-hidden overflow-y-hidden min-h-0 w-full scrollbar-none`}
-            >
-            
-            {/* Left: Exam Wrapper (Takes 50% width on Mobile Landscape, 60% on Desktop) */}
-            <div 
-              className={`shrink-0 md:shrink min-w-0 snap-start h-full relative overflow-hidden flex flex-col items-center bg-slateCustom-900/30 ${
-                isMobileLandscape
-                  ? 'w-1/2 flex-1 border-r border-slate-800/80'
-                  : isDesktop
-                  ? 'w-full md:flex-1'
-                  : `w-full ${examMobileTab !== 'list' ? 'hidden' : ''}`
-              }`}
-            >
-          {/* Exam Header */}
-          <div className="w-full flex flex-col items-stretch justify-start px-5 py-4 bg-slateCustom-950 border-b border-amber-500/20 flex-shrink-0 gap-3 md:gap-3.5 ">
-            <div className="flex items-center justify-between gap-3 min-w-0 w-full">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Award className="w-6 h-6 sm:w-7 sm:h-7 text-amber-400 shrink-0" />
-                <h3 className="font-bold text-white text-xl sm:text-2xl truncate sm:whitespace-normal" title={examTopic?.title}>
-                  {examTopic?.title}
-                </h3>
-              </div>
-              {examTopic && (
-                <span className="text-xs sm:text-sm font-black text-amber-400 whitespace-nowrap select-none shrink-0" style={{ textShadow: '0 0 12px rgba(245, 158, 11, 0.3)' }}>
-                  {getExamTotalScore()} / 100점
-                </span>
-              )}
-            </div>
-
-            <div className="md:hidden flex flex-wrap items-center gap-1 sm:gap-2 flex-shrink-0 w-full justify-start border-t border-slate-800/40 pt-3">
-              <button
-                onClick={handleAddExamQuestions}
-                disabled={loadingExam}
-                className="px-1 py-1.5 sm:px-4 sm:py-2 bg-indigo-950/40 hover:bg-indigo-900/60 text-indigo-300 hover:text-white border border-indigo-500/20 rounded-xl text-[10px] sm:text-xs font-black transition-all duration-200 cursor-pointer active:scale-95 flex-1 sm:flex-initial text-center flex items-center justify-center gap-0 sm:gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                title="종합평가에 신규 AI 문제 10문항 추가 (기존 풀이 보존)"
-              >
-                {loadingExam ? (
-                  <svg className="animate-spin h-3.5 w-3.5 text-indigo-300 hidden sm:inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                ) : (
-                  <span className="hidden sm:inline">➕</span>
-                )}
-                <span>문제추가</span>
-              </button>
-              <button
-                onClick={handleRefreshExamQuestions}
-                disabled={loadingExam}
-                className="px-1 py-1.5 sm:px-4 sm:py-2 bg-amber-950/40 hover:bg-amber-900/60 text-amber-300 hover:text-white border border-amber-500/20 rounded-xl text-[10px] sm:text-xs font-black transition-all duration-200 cursor-pointer active:scale-95 flex-1 sm:flex-initial text-center flex items-center justify-center gap-0 sm:gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                title="종합평가 전체 문제 실시간 AI 재출제"
-              >
-                {loadingExam ? (
-                  <svg className="animate-spin h-3.5 w-3.5 text-amber-300 hidden sm:inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                ) : (
-                  <span className="hidden sm:inline">🔄</span>
-                )}
-                <span>리프레쉬</span>
-              </button>
-              <button
-                onClick={async () => {
-                  savedExamScroll.current = examBodyRef.current?.scrollTop || 0;
-                  try {
-                    const r = await fetch(`${API_BASE}/api/session/exam`, {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ 
-                        examQuestions, 
-                        examRevealed, 
-                        examAnswers, 
-                        examTopic,
-                        tableAnswers: examTableAnswers,
-                        tableGradingResults: examTableGradingResults,
-                        savedExamScroll: savedExamScroll.current 
-                      }),
-                    });
-                    if (!r.ok) throw new Error('서버 응답 오류');
-                  } catch (e) {
-                    console.warn('세션 저장 실패:', e);
-                    showNotification('다른 기기와 동기화에 실패했습니다. 로컬에만 저장됩니다.', 'error');
-                  }
-                  setShowExam(false);
-                }}
-                className="px-1 py-1.5 sm:px-4 sm:py-2 bg-slateCustom-900 text-slate-300 hover:text-white border border-slate-800 hover:bg-slate-800/50 rounded-xl text-[10px] sm:text-xs font-black transition-all duration-200 cursor-pointer active:scale-95 flex-1 sm:flex-initial text-center whitespace-nowrap"
-                title="화면만 숨김 (재개 시 문제 유지)"
-              >
-                닫기
-              </button>
-              <button
-                onClick={async () => {
-                  if (window.confirm("종합평가를 종료하시겠습니까? (재개 시 새 문제가 생성됩니다)")) {
-                    try {
-                      await fetch(`${API_BASE}/api/session/exam`, { method: 'DELETE' });
-                    } catch (e) {
-                      console.warn('세션 삭제 실패:', e);
-                    }
-                    setShowExam(false); setExamQuestions([]); setExamRevealed({}); setExamAnswers({}); setExamTopic(null); setExamOptionExplanations({}); setExamTableAnswers({}); setExamTableGradingResults({}); setShowAnswersState({}); setExamShowAnswersState({});
-                  }
-                }}
-                className="px-1 py-1.5 sm:px-4 sm:py-2 bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 hover:text-white border border-rose-500/20 rounded-xl text-[10px] sm:text-xs font-black transition-all duration-200 cursor-pointer active:scale-95 flex-1 sm:flex-initial text-center whitespace-nowrap"
-                title="종합평가 종료 (재개 시 새 문제 생성)"
-              >
-                종료
-              </button>
-            </div>
-          </div>
-              <div 
-                ref={examBodyRef}
-                onScroll={(e) => {
-                  savedExamScroll.current = e.currentTarget.scrollTop;
-                }}
-                onMouseDown={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const clickX = e.clientX - rect.left;
-                  if (clickX > e.currentTarget.clientWidth) {
-                    const now = Date.now();
-                    if (now - lastExamScrollbarClickTime.current < 400) {
-                      scrollToLastSolvedQuestion(true);
-                    }
-                    lastExamScrollbarClickTime.current = now;
-                  }
-                }}
-                onTouchStart={(e) => {
-                  if (!isDesktop && examBodyRef.current && examBodyRef.current.scrollTop === 0) {
-                    examTouchStartY.current = e.touches[0].clientY;
-                  }
-                }}
-                onTouchMove={(e) => {
-                  if (!isDesktop && examBodyRef.current && examBodyRef.current.scrollTop === 0 && !examRefreshing) {
-                    const currentY = e.touches[0].clientY;
-                    const deltaY = currentY - examTouchStartY.current;
-                    if (deltaY > 0) {
-                      const dist = Math.min(deltaY * 0.4, 80);
-                      setExamPull(dist);
-                      if (dist > 10 && e.cancelable) {
-                        e.preventDefault();
-                      }
-                    }
-                  }
-                }}
-                onTouchEnd={() => {
-                  if (!isDesktop && !examRefreshing) {
-                    if (examPull >= 60) {
-                      setExamRefreshing(true);
-                      setExamPull(40);
-                      showNotification('새로고침 중...', 'info');
-                      setTimeout(() => {
-                        handlePullToRefreshReload('exam');
-                      }, 500);
-                    } else {
-                      setExamPull(0);
-                    }
-                  }
-                }}
-                className="flex-1 w-full overflow-y-auto overflow-x-hidden px-0 py-3 sm:p-6 md:pl-6 md:pr-1 scroll-smooth relative scrollbar-none-mobile"
-              >
-
-                {/* Pull to Refresh Indicator */}
-                {(examPull > 0 || examRefreshing) && (
-                  <div 
-                    style={{ height: `${examPull}px` }} 
-                    className="w-full flex items-center justify-center overflow-hidden transition-all duration-150 text-slate-400 text-xs font-semibold gap-2 bg-slateCustom-950/40 border-b border-slate-800/40 select-none flex-shrink-0"
-                  >
-                    {examRefreshing ? (
-                      <div className="flex items-center gap-2">
-                        <RefreshCw size={14} className="animate-spin text-brand-400" />
-                        <span>새로고침 중...</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <ChevronDown size={14} className={`transition-transform duration-200 ${examPull >= 60 ? 'rotate-180 text-brand-400' : ''}`} />
-                        <span>{examPull >= 60 ? '놓아서 새로고침' : '아래로 당겨서 새로고침'}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-            {loadingExam && examQuestions.length === 0 ? (
-              <div className="py-20 flex flex-col items-center justify-center gap-6 text-center max-w-md mx-auto">
-                <div className="relative">
-                  <div className="p-6 bg-brand-950/80 text-brand-400 rounded-full animate-bounce-slow">
-                    <Brain size={40} />
-                  </div>
-                  <div className="absolute inset-0 bg-brand-500 rounded-full animate-ping opacity-20"></div>
-                </div>
-                <h4 className="text-xl font-bold text-white">Gemini AI가 종합평가 테스트 문제를 생성하는 중...</h4>
-
-                {/* 3단계 타임라인 가시화 */}
-                <div className="w-full bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 space-y-5 text-left shadow-2xl backdrop-blur-md">
-                  <h5 className="text-[14px] sm:text-[15px] font-black text-slate-100 border-b border-slate-800 pb-2.5 flex items-center justify-between">
-                    <span>종합평가 세션 준비 중</span>
-                    <span className="text-xs text-brand-400 font-extrabold animate-pulse">{aiProgressPercent || 0}%</span>
-                  </h5>
-
-                  <div className="space-y-4">
-                    {/* 1단계 */}
-                    {(() => {
-                      const isCompleted = aiProgressPercent > 20 || (!aiProgressMessage.includes('1단계') && aiProgressPercent >= 45);
-                      const isActive = aiProgressMessage.includes('1단계') || aiProgressPercent <= 20;
-                      return (
-                        <div className="flex items-start gap-3 transition-all duration-300">
-                          <div className="mt-0.5">
-                            {isCompleted ? (
-                              <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500 flex items-center justify-center text-xs font-black">✓</div>
-                            ) : isActive ? (
-                              <div className="w-5 h-5 rounded-full bg-brand-500/20 text-brand-400 border-2 border-brand-500 border-t-transparent animate-spin" />
-                            ) : (
-                              <div className="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] text-slate-500">1</div>
-                            )}
-                          </div>
-                          <div>
-                            <div className={`text-xs font-bold ${isCompleted ? 'text-emerald-400' : isActive ? 'text-brand-300 font-extrabold' : 'text-slate-500'}`}>
-                              1단계 : 문제 구성 분석
-                            </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">
-                              {isCompleted ? '데이터베이스 토픽 및 학습 피드백 이력을 분석 완료했습니다.' : isActive ? '서버의 학습 데이터를 읽어 출제 토픽 및 피드백 정보를 분석하고 있습니다...' : '대기 중'}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* 연결선 1 */}
-                    <div className="ml-2.5 w-0.5 h-3 bg-slate-800" />
-
-                    {/* 2단계 */}
-                    {(() => {
-                      const isCompleted = aiProgressPercent > 50 || (!aiProgressMessage.includes('1단계') && !aiProgressMessage.includes('2단계') && aiProgressPercent >= 60);
-                      const isActive = aiProgressMessage.includes('2단계') || (aiProgressPercent > 20 && aiProgressPercent <= 50);
-                      return (
-                        <div className="flex items-start gap-3 transition-all duration-300">
-                          <div className="mt-0.5">
-                            {isCompleted ? (
-                              <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500 flex items-center justify-center text-xs font-black">✓</div>
-                            ) : isActive ? (
-                              <div className="w-5 h-5 rounded-full bg-brand-500/20 text-brand-400 border-2 border-brand-500 border-t-transparent animate-spin" />
-                            ) : (
-                              <div className="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] text-slate-500">2</div>
-                            )}
-                          </div>
-                          <div>
-                            <div className={`text-xs font-bold ${isCompleted ? 'text-emerald-400' : isActive ? 'text-brand-300 font-extrabold' : 'text-slate-500'}`}>
-                              2단계 : 출제 가이드 정렬
-                            </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">
-                              {isCompleted ? '학습 가이드라인 및 공학적 지침 기준 정렬을 완료했습니다.' : isActive ? '출제 지침 및 변동 이력을 로드하여 모델 매개변수를 조정하는 중입니다...' : '대기 중'}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* 연결선 2 */}
-                    <div className="ml-2.5 w-0.5 h-3 bg-slate-800" />
-
-                    {/* 3단계 */}
-                    {(() => {
-                      const isCompleted = aiProgressPercent === 100;
-                      const isActive = aiProgressMessage.includes('3단계') || aiProgressPercent > 50;
-                      return (
-                        <div className="flex items-start gap-3 transition-all duration-300">
-                          <div className="mt-0.5">
-                            {isCompleted ? (
-                              <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500 flex items-center justify-center text-xs font-black">✓</div>
-                            ) : isActive ? (
-                              <div className="w-5 h-5 rounded-full bg-brand-500/20 text-brand-400 border-2 border-brand-500 border-t-transparent animate-spin" />
-                            ) : (
-                              <div className="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] text-slate-500">3</div>
-                            )}
-                          </div>
-                          <div>
-                            <div className={`text-xs font-bold ${isCompleted ? 'text-emerald-400' : isActive ? 'text-brand-300 font-extrabold' : 'text-slate-500'}`}>
-                              3단계 : 종합평가 출제 및 검증
-                            </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">
-                              {isCompleted ? '종합평가 예상 문제 출제와 수학 공식 검증이 성공적으로 완료되었습니다!' : isActive ? `Gemini AI 모델이 통합 토픽 소스 문서를 심층 분석하여 총 60문항을 출제하는 중입니다...` : '대기 중'}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  {/* 하단 통합 프로그레스바 */}
-                  <div className="pt-2">
-                    <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                      <div 
-                        className="bg-gradient-to-r from-brand-500 via-violet-500 to-fuchsia-500 h-full rounded-full transition-all duration-300"
-                        style={{ width: `${aiProgressPercent || 0}%` }}
-                      />
-                    </div>
-                    <div className="flex justify-between items-center mt-2 text-[10px] text-slate-500 font-medium">
-                      <span>{aiProgressMessage || '준비 중...'}</span>
-                      <span className="font-extrabold text-slate-400">{aiProgressPercent || 0}%</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="w-full space-y-5 pb-32">
-                {examQuestions.map((q, idx) => {
-                  const eKey = examTopic ? `e_${examTopic.id || 'integrated'}_${idx}` : `e_${idx}`;
-                  const isMC = q.type === '객관식';
-                  const isSubj = !isMC;
-                  const answered = examAnswers[idx] !== undefined;
-                  const normalizeAns = (s) => (s || '').replace(/^\d+\.\s*/, '').trim();
-                  const isCorrect = answered && normalizeAns(examAnswers[idx]) === normalizeAns(q.answer);
-                  const isRevd = !!examRevealed[idx];
-
-                  const scoredIndices = [];
-                  examQuestions.forEach((_, i) => {
-                    scoredIndices.push(i);
-                  });
-                  const M = scoredIndices.length;
-                  const baseWeight = M > 0 ? Math.floor(100 / M) : 10;
-                  const remainder = M > 0 ? (100 - (baseWeight * M)) : 0;
-                  const sIdx = scoredIndices.indexOf(idx);
-                  const W = sIdx !== -1 ? (sIdx < remainder ? (baseWeight + 1) : baseWeight) : 0;
-
-                  const subtypeBadgeColor =
-                    q.subtype === '개요' ? 'bg-sky-700' :
-                    q.subtype === '공식' ? 'bg-rose-700' :
-                    q.subtype === '서술' ? 'bg-indigo-700' :
-                    'bg-emerald-700';
-
-                  return (
-                    <div 
-                      key={idx} 
-                      className="exam-card-item bg-slateCustom-900 border border-slate-800 rounded-2xl px-2.5 py-4 sm:p-5 space-y-3 scroll-mt-2 transition-all duration-300 hover:border-slate-700/50"
-                      onFocusCapture={() => setFocusedQuestion(q)}
-                      onClickCapture={() => setFocusedQuestion(q)}
-                    >
-                      {/* Q Header */}
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 w-full">
-                        <div className="flex items-center justify-between w-full sm:w-auto gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-black bg-slate-700 text-slate-200 px-2 py-0.5 rounded">Q{idx + 1}</span>
-                            <span className={`text-[10px] font-black px-2 py-0.5 rounded text-white ${isMC ? 'bg-emerald-700' : subtypeBadgeColor}`}>
-                              {isMC ? '객관식' : '주관식'}
-                            </span>
-                            {(() => {
-                              if (isMC) {
-                                const userAnswer = examAnswers[idx];
-                                if (userAnswer !== undefined && userAnswer !== null && userAnswer !== '') {
-                                  const isCorrect = normalizeAns(userAnswer) === normalizeAns(q.answer);
-                                  return (
-                                    <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 ml-1">
-                                      득점: {isCorrect ? W : 0} / {W}점
-                                    </span>
-                                  );
-                                }
-                              } else {
-                                if (q.tableData || q.comparisonTableData) {
-                                  const inputIds = Object.keys(q.answers || {});
-                                  let obtainedVal = 0;
-                                  let hasGradedVal = false;
-                                  inputIds.forEach(inputId => {
-                                    const grading = examTableGradingResults[`${idx}_${inputId}`];
-                                    if (grading && grading.score !== undefined) {
-                                      obtainedVal += grading.score;
-                                      hasGradedVal = true;
-                                    }
-                                  });
-                                  if (hasGradedVal) {
-                                    const countVal = inputIds.length;
-                                    const questionScore = countVal > 0 ? (obtainedVal / (countVal * 10)) * W : 0;
-                                    const displayScore = Math.round(questionScore * 100) / 100;
-                                    return (
-                                      <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 ml-1">
-                                        득점: {displayScore} / {W}점
-                                      </span>
-                                    );
-                                  }
-                                } else {
-                                  const flowchartKeys = Object.keys(examTableGradingResults).filter(k => k.startsWith(`${idx}_INPUT_`));
-                                  if (flowchartKeys.length > 0) {
-                                    let obtainedVal = 0;
-                                    let hasGradedVal = false;
-                                    flowchartKeys.forEach(key => {
-                                      const grading = examTableGradingResults[key];
-                                      if (grading && grading.score !== undefined) {
-                                        obtainedVal += grading.score;
-                                        hasGradedVal = true;
-                                      }
-                                    });
-                                    if (hasGradedVal) {
-                                      const countVal = flowchartKeys.length;
-                                      const questionScore = countVal > 0 ? (obtainedVal / (countVal * 10)) * W : 0;
-                                      const displayScore = Math.round(questionScore * 100) / 100;
-                                      return (
-                                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 ml-1">
-                                          득점: {displayScore} / {W}점
-                                        </span>
-                                      );
-                                    }
-                                  } else {
-                                    const grading = examTableGradingResults[`${idx}_INPUT`];
-                                    if (grading && grading.score !== undefined) {
-                                      const questionScore = (grading.score / 10) * W;
-                                      const displayScore = Math.round(questionScore * 100) / 100;
-                                      return (
-                                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 ml-1">
-                                          득점: {displayScore} / {W}점
-                                        </span>
-                                      );
-                                    }
-                                  }
-                                }
-                              }
-                              return null;
-                            })()}
-                          </div>
-
-                          {/* 재평가 버튼 배치 */}
-                          {isSubj && isRevd && (
-                            <button
-                              onClick={async (e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                if (gradingLoading[idx]) return;
-                                const isAcronym = q.type === '주관식 (앞글자)' || q.type === '주관식 (두문자)' || !!q.acronym || !!q.acronymData || !!q.correctRows || (q.tableData && q.tableData.headers && q.tableData.headers[0] === '두');
-                                if (isAcronym) {
-                                  await gradeAcronymQuestion(idx, q, true);
-                                } else if (q.type === '주관식 (표채우기)' || q.subtype === '표채우기' || !!(q.tableData || q.comparisonTableData)) {
-                                  await gradeTableQuestion(idx, q, null, true);
-                                } else {
-                                  await gradeSubjectiveQuestion(idx, q, true);
-                                }
-                              }}
-                              className={`px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-[11px] text-slate-350 hover:text-white border border-slate-700 hover:border-slate-500 rounded font-bold cursor-pointer transition-all flex items-center gap-1 shadow-md whitespace-nowrap ${
-                                gradingLoading[idx] ? 'opacity-50 pointer-events-none' : ''
-                              }`}
-                              title="AI에게 답안 재채점 요청"
-                            >
-                              {gradingLoading[idx] ? (
-                                <RefreshCw size={10} className="animate-spin text-slate-400" />
-                              ) : (
-                                <RefreshCw size={10} className="text-slate-400" />
-                              )}
-                              <span>재평가</span>
-                            </button>
-                          )}
-                        </div>
-                        
-                        <div className="w-full sm:w-auto flex items-center gap-1 sm:gap-2 flex-wrap">
-                          {/* 문자 버튼 (두문자 문제 전용) */}
-                          {q.type === '주관식 (앞글자)' && (
-                            <button
-                              onClick={() => {
-                                  if (window.confirm('두문자를 입력할까요?')) {
-                                    const letters = [...(q.acronym || '')];
-                                    setTableAnswers(prev => {
-                                      const next = { ...prev };
-                                      letters.forEach((letter, lIdx) => {
-                                        next[`${idx}_ROW_${lIdx}_ACRONYM`] = letter;
-                                      });
-                                      return next;
-                                    });
-                                  }
-                              }}
-                              className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border border-violet-500/20 bg-violet-950/40 text-violet-300 hover:bg-violet-900/40 hover:text-white transition-all duration-300 active:scale-95 cursor-pointer select-none whitespace-nowrap"
-                              title="두문자 정답 자동 입력"
-                            >
-                              📝 문자
-                            </button>
-                          )}
-
-                          {/* 힌트 버튼 */}
-                          <button
-                            onClick={() => handleRequestHint(q.question)}
-                            className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border border-amber-500/20 bg-amber-950/40 text-amber-350 hover:bg-amber-900/40 hover:text-white transition-all duration-300 active:scale-95 cursor-pointer select-none whitespace-nowrap"
-                            title="문제 풀이 힌트 보기"
-                          >
-                            <span className="hidden sm:inline">💡 </span>힌트
-                          </button>
-
-                          {/* 다시풀기 버튼 */}
-                          {!isMC && (
-                            <button
-                              onClick={() => {
-                                // 1) 정오체크 해제 (grading 결과 삭제)
-                                setTableGradingResults(prev => {
-                                  const copy = { ...prev };
-                                  Object.keys(copy).forEach(k => {
-                                    if (k.startsWith(`${idx}_`)) {
-                                      delete copy[k];
-                                    }
-                                  });
-                                  return copy;
-                                });
-                                // 2) 상세해설 닫기 및 채점버튼 원복
-                                setExamRevealed(prev => ({ ...prev, [idx]: false }));
-                                // 3) 답안보기 상태 초기화
-                                setExamShowAnswersState(prev => ({ ...prev, [idx]: false }));
-                              }}
-                              className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border border-rose-500/20 bg-rose-950/40 text-rose-350 hover:bg-rose-900/40 hover:text-white transition-all duration-300 active:scale-95 cursor-pointer select-none whitespace-nowrap"
-                              title="정오체크 해제 및 다시 풀기"
-                            >
-                              <span className="hidden sm:inline">🔄 </span>다시풀기
-                            </button>
-                          )}
-
-
-{/* 추천/비추천 피드백 버튼 */}
-                          <button
-                            onClick={() => handleToggleFeedback(q.topic_id || selectedTopic?.id || examTopic?.id, q.question, 'upvote')}
-                            className={`flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border transition-all duration-300 active:scale-95 cursor-pointer whitespace-nowrap ${
-                              questionFeedback[`${q.topic_id || selectedTopic?.id || examTopic?.id}_${(q.question || '').trim()}`] === 'upvote'
-                                ? 'bg-emerald-950/60 border-emerald-500 text-emerald-400 font-black' 
-                                : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-emerald-950/20 hover:border-emerald-500/30 hover:text-emerald-400'
-                            }`}
-                            title="추천: 다음에 문제 생성 시 이 문제 유형의 출제 빈도를 높깁니다."
-                          >
-                            <ThumbsUp size={12} className="hidden sm:inline-block" />
-                            <span>추천</span>
-                          </button>
-                          {examTopic?.id && typeof examTopic.id === 'string' && examTopic.id.startsWith('mixed_') && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleOpenAnswerPopup(q);
-                              }}
-                              className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-indigo-950/40 hover:text-indigo-400 hover:border-indigo-500/50 transition-all duration-300 active:scale-95 cursor-pointer whitespace-nowrap"
-                              title="답안 확인: 이 문제와 관련된 교재/학습 탭의 원본 암기자료 내용을 팝업으로 조회합니다."
-                            >
-                              <span>📄 답안</span>
-                            </button>
-                          )}
-
-                          {isMC && (
-                            <button
-                              onClick={() => handleResetSingleExamAnswer(idx)}
-                              className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-amber-950/40 hover:border-amber-500/50 hover:text-amber-400 active:scale-95 transition-all duration-300 whitespace-nowrap"
-                            >
-                              <svg
-                                className="w-3 h-3 text-slate-400 hover:text-amber-400 hidden sm:inline-block"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                viewBox="0 0 24 24"
-                              >
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-                              </svg>
-                              다시 풀기
-                            </button>
-                          )}
-                          
-                          {!(q.category === '계산' && examQuestions.findIndex(x => (x.topic_id || examTopic?.id) === (q.topic_id || examTopic?.id)) === idx) && (
-                            <button
-                              disabled={regeneratingExam[idx]}
-                              onClick={() => handleRegenerateQuestion('exam', idx, q)}
-                              className={`flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border transition-all duration-300 whitespace-nowrap ${
-                                  regeneratingExam[idx]
-                                    ? 'bg-indigo-950/20 border-indigo-500/30 text-indigo-400 cursor-not-allowed animate-pulse'
-                                    : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-indigo-950/40 hover:border-indigo-500/50 hover:text-indigo-400 active:scale-95 cursor-pointer'
-                              }`}
-                            >
-                              <svg
-                                className={`w-3 h-3 ${regeneratingExam[idx] ? 'animate-spin text-indigo-400' : 'text-slate-400 group-hover:text-indigo-400'} hidden sm:inline-block`}
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                viewBox="0 0 24 24"
-                              >
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-                              </svg>
-                              {regeneratingExam[idx] ? '변환 중...' : '변환'}
-                            </button>
-                          )}
-
-                          <button
-                            onClick={() => handleDeleteExamQuestion(idx)}
-                            className="flex-1 sm:flex-none justify-center flex items-center gap-0 sm:gap-1.5 text-[9.5px] sm:text-[11px] font-bold px-1.5 py-1 rounded-lg border bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-rose-950/40 hover:border-rose-500/50 hover:text-rose-400 active:scale-95 transition-all duration-300 cursor-pointer whitespace-nowrap"
-                            title="이 문제를 종합평가에서 삭제"
-                          >
-                            <svg
-                              className="w-3 h-3 text-slate-400 group-hover:text-rose-400 hidden sm:inline-block"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              viewBox="0 0 24 24"
-                            >
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                            삭제
-                          </button>
-                        </div>
-                      </div>
-
-                      {renderQuestionContent(
-                        q, 
-                        examTopic?.title, 
-                        katexLoaded, 
-                        q.topic_id, 
-                        q.pdf_name, 
-                        q.category || examTopic?.category, 
-                        pdfjsLoaded,
-                        examQuestions.findIndex(x => (x.topic_id || examTopic?.id) === (q.topic_id || examTopic?.id)) === idx,
-                        examQuestions.filter(x => (x.topic_id || examTopic?.id) === (q.topic_id || examTopic?.id)).length,
-                        "",
-                        idx,
-                        examTableAnswers,
-                        setExamTableAnswers,
-                        !!examRevealed[idx],
-                        examTableGradingResults,
-                        stableGradeSingleTableCell,
-                        cellGradingLoading,
-                        null,
-                        renderCardTutorChat,
-                        true
-                      )}
-
-                      {/* MC Options */}
-                      {isMC && (
-                        <div className="space-y-2">
-                          {q.options?.map((opt, oIdx) => {
-                            let cls = "w-full text-left px-3 py-2.5 rounded-xl border text-[14px] sm:text-[16px] font-semibold transition-all duration-200 ";
-                            if (!answered) {
-                              cls += "bg-slate-800/60 border-slate-700 text-slate-300 hover:bg-slate-700/70 hover:border-slate-600 cursor-pointer select-none";
-                            } else if (normalizeAns(opt) === normalizeAns(q.answer)) {
-                              cls += "bg-emerald-950/70 border-emerald-500 text-emerald-200 font-extrabold cursor-default select-text";
-                            } else if (normalizeAns(opt) === normalizeAns(examAnswers[idx]) && normalizeAns(opt) !== normalizeAns(q.answer)) {
-                              cls += "bg-rose-950/70 border-rose-500 text-rose-200 cursor-default select-text";
-                            } else {
-                              cls += "bg-slate-800/30 border-slate-800/50 text-slate-300 cursor-default select-text";
-                            }
-                            return (
-                              <div
-                                key={oIdx}
-                                onClick={() => {
-                                  if (answered) return; // 한번 선택하면 끝, 다시 선택 불가
-                                  const nextExamAnswers = { ...examAnswers, [idx]: opt };
-                                  setExamAnswers(nextExamAnswers);
-
-                                  // 즉시 서버 세션 동기화 (Force Sync)
-                                  if (examQuestions.length > 0 && !loadingExam) {
-                                    fetch(`${API_BASE}/api/session/exam`, {
-                                      method: 'POST',
-                                      headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify({
-                                        examQuestions,
-                                        examRevealed,
-                                        examAnswers: nextExamAnswers,
-                                        examTopic,
-                                        tableAnswers: examTableAnswers,
-                                        tableGradingResults: examTableGradingResults,
-                                        tutorAnswers,
-                                        tutorInputText,
-                                        chatHistory,
-                                        savedExamScroll: examBodyRef.current?.scrollTop || 0
-                                      })
-                                    }).catch(e => console.warn('종합평가 세션 동기화 실패:', e));
-                                  }
-
-                                  const normalizeAns = (s) => (s || '').replace(/^\d+\.\s*/, '').trim();
-                                  if (isDesktop) {
-                                    if (normalizeAns(opt) === normalizeAns(q.answer)) {
-                                      setTimeout(() => {
-                                        const cards = examBodyRef.current?.querySelectorAll('.exam-card-item');
-                                        if (cards && cards[idx]) {
-                                          examBodyRef.current?.scrollTo({ top: cards[idx].offsetTop, behavior: 'smooth' });
-                                        }
-                                      }, 600);
-                                    }
-                                  }
-                                }}
-                                className={cls}
-                              >
-                                <span className="flex gap-2 items-center select-text w-full">
-                                  <span className="font-bold text-[15px] flex-shrink-0 select-none text-slate-300">{['①','②','③','④'][oIdx]}</span>
-                                  <LatexRenderer text={cleanOptionText(opt)} katexLoaded={katexLoaded} className="inline select-text" enableAddFormula={true} />
-                                </span>
-                              </div>
-                            );
-                          })}
-                          {answered && (
-                            <div className={`mt-2 text-[14px] sm:text-[16px] leading-relaxed ${
-                              (!isDesktop)
-                                ? `p-0 bg-transparent border-0 ${isCorrect ? 'text-emerald-400' : 'text-rose-400'}`
-                                : `p-3 rounded-xl ${isCorrect ? 'bg-emerald-950/50 border border-emerald-500/30 text-emerald-200' : 'bg-rose-950/50 border border-rose-500/30 text-rose-200'}`
-                            }`}>
-                              <span className="font-black">{isCorrect ? '✅ 정답!' : '❌ 오답'}</span>
-                              {!isCorrect && (
-                                <span className="ml-2 inline-flex items-center gap-1">
-                                  정답: <strong className="inline-block"><LatexRenderer text={cleanOptionText(q.answer)} katexLoaded={katexLoaded} className="inline" enableAddFormula={true} /></strong>
-                                </span>
-                              )}
-                                {q.explanation && <div className="mt-1.5 text-[14px] sm:text-[16px] text-slate-300"><LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" /></div>}
-                              
-                              {/* AI 해설 및 보기분석 버튼 패널 */}
-                              <div className="mt-2 pt-2 border-t border-slate-700/40">
-                                <div className="flex flex-wrap items-center justify-center gap-1.5 mb-1.5">
-                                  {/* 문제조정 버튼 */}
-                                  {adjustingInputKey !== eKey && (
-                                    <button
-                                      onClick={() => setAdjustingInputKey(eKey)}
-                                      className="text-[9.5px] px-2 py-1 rounded-md border border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 font-bold transition-all cursor-pointer"
-                                    >
-                                      🛠️ 문제조정 (AI 피드백)
-                                    </button>
-                                  )}
-                                  
-                                  {/* 보기별 정밀 분석 해설 보기 버튼 */}
-                                  {!examOptionExplanations[idx] && (
-                                    <button
-                                      onClick={() => handleRequestOptionExplanation('exam', idx, q.question, q.options, q.answer)}
-                                      className="text-[9.5px] px-2 py-1 rounded-md border border-amber-500/30 text-amber-300 hover:bg-amber-500/10 font-bold transition-all cursor-pointer"
-                                    >
-                                      🔍 보기별 정밀 분석 해설 보기 (AI)
-                                    </button>
-                                  )}
-                                  
-                                  {/* AI 튜터 버튼 */}
-                                  <button
-                                    onClick={() => setActiveTutorInputKey(prev => prev === eKey ? null : eKey)}
-                                    className="text-[9.5px] px-2 py-1 rounded-md border border-amber-500/30 text-amber-300 hover:bg-amber-500/10 font-bold transition-all cursor-pointer flex items-center gap-1 active:scale-95 duration-250"
-                                  >
-                                    💬 AI 튜터
-                                  </button>
-                                </div>
-
-                                {/* 문제조정 입력 및 결과 보드 */}
-                                {adjustingInputKey === eKey && (
-                                  <div className="mt-2 w-full">
-                                    <label className="block text-[10px] font-black text-indigo-400 mb-1">🛠️ 문제조정 의견을 제시해 주세요:</label>
-                                    <textarea
-                                      rows={2}
-                                      value={adjustingText[eKey] || ''}
-                                      onChange={(e) => {
-                                        const text = e.target.value;
-                                        setAdjustingText(prev => ({ ...prev, [eKey]: text }));
-                                      }}
-                                      placeholder="예: 수치를 20m로 변경해줘, 난이도를 낮춰줘 등..."
-                                      className="w-full text-xs p-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500 mb-2 resize-none"
-                                    />
-                                    <div className="flex gap-2 justify-end">
-                                      <button
-                                        onClick={() => setAdjustingInputKey(null)}
-                                        className="text-[10px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition-colors font-bold cursor-pointer"
-                                      >
-                                        취소
-                                      </button>
-                                      <button
-                                        onClick={() => handleAdjustQuestion('exam', idx, q)}
-                                        disabled={adjustingLoading[eKey]}
-                                        className="text-[10px] px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white transition-colors font-bold cursor-pointer disabled:opacity-50"
-                                      >
-                                        {adjustingLoading[eKey] ? '조정 중...' : '조정하기'}
-                                      </button>
-                                    </div>
-                                    {adjustingLoading[eKey] && (
-                                      <div className="text-[10px] text-indigo-400 font-bold animate-pulse py-1.5 mt-2">⏳ AI가 의견을 반영하여 문제를 조율 중입니다...</div>
-                                    )}
-                                  </div>
-                                )}
-
-                                    {/* AI 튜터 입력 및 답변 보드 */}
-                                    {activeTutorInputKey === eKey && (() => {
-                                      const key = examTopic ? `e_${examTopic.id || 'integrated'}_${idx}` : `e_${idx}`;
-                                      const isCollapsed = !!tutorCollapsed[key];
-                                      const hasPanel = !!(tutorAnswers[key]?.text || tutorAnswers[key]?.loading || tutorAnswers[key]?.error);
-                                      return (
-                                        <div className="mt-2 w-full">
-                                          <div className="flex justify-between items-center mb-1">
-                                            <label className="block text-[10px] font-black text-amber-400">💬 AI 튜터 질문하기 (이 문제에 대해 물어보세요):</label>
-                                            {hasPanel && (
-                                              <button
-                                                onClick={() => setTutorCollapsed(prev => ({ ...prev, [key]: !prev[key] }))}
-                                                className="text-[9px] sm:text-[10px] text-slate-500 hover:text-slate-300 transition-all cursor-pointer font-bold select-none active:scale-95 duration-150 bg-transparent border-0 p-0 hover:underline"
-                                              >
-                                                {isCollapsed ? '[열기]' : '[접기]'}
-                                              </button>
-                                            )}
-                                          </div>
-                                          <textarea
-                                            rows={3}
-                                            value={tutorInputText[key] || ''}
-                                            onChange={(e) => {
-                                              const text = e.target.value;
-                                              setTutorInputText(prev => ({ ...prev, [key]: text }));
-                                            }}
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter' && !e.shiftKey) {
-                                                e.preventDefault();
-                                                const isPending = tutorAnswers[key]?.loading;
-                                                const hasText = (tutorInputText[key] || '').trim();
-                                                if (!isPending && hasText) {
-                                                  handleAskCardTutor(key, q);
-                                                }
-                                              }
-                                            }}
-                                            placeholder="예: 이 공식이 유도되는 세부적인 역학적 기작을 설명해줘, 이 보기에서 마찰 저항이 왜 감쇄하는지 자세히 알려줘 등..."
-                                            className="w-full text-xs p-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 mb-2 resize-none"
-                                          />
-                                          <div className="flex gap-2 justify-end">
-                                            <button
-                                              onClick={() => setActiveTutorInputKey(null)}
-                                              className="text-[10px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition-colors font-bold cursor-pointer"
-                                            >
-                                              취소
-                                            </button>
-                                            <button
-                                              disabled={tutorAnswers[key]?.loading || !(tutorInputText[key] || '').trim()}
-                                              onClick={() => handleAskCardTutor(key, q)}
-                                              className="text-[10px] px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 disabled:bg-amber-800/50 disabled:text-amber-400 text-white font-bold transition-all cursor-pointer active:scale-95 duration-200"
-                                            >
-                                              {tutorAnswers[key]?.loading ? '답변 작성 중...' : '질문하기'}
-                                            </button>
-                                          </div>
-
-                                          {/* AI Tutor In-Card Answer Panel */}
-                                          {!isCollapsed && (
-                                            <>
-                                              {tutorAnswers[key]?.loading && (
-                                                <div className="py-2.5 flex flex-col gap-1.5 animate-pulse select-text mt-2 border-t border-amber-500/10">
-                                                  <div className="text-[10px] text-amber-400 font-bold flex items-center gap-1.5">
-                                                    <div className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-ping"></div>
-                                                    <span>⏳ AI 튜터가 답변을 구성하는 중...</span>
-                                                  </div>
-                                                  <div className="h-4 bg-slate-800 rounded w-5/6"></div>
-                                                  <div className="h-4 bg-slate-800 rounded w-4/6"></div>
-                                                </div>
-                                              )}
-                                              {tutorAnswers[key]?.error && (
-                                                <div className="text-[10px] text-rose-400 font-bold select-text mt-2 border-t border-amber-500/10 pt-2">❌ 답변 오류: {tutorAnswers[key].error}</div>
-                                              )}
-                                              {tutorAnswers[key]?.text && !tutorAnswers[key]?.loading && (
-                                                <div className="mt-2 pt-2 border-t border-amber-500/20 select-text">
-                                                  <div className="text-[11px] font-black text-amber-400 mb-1.5">💬 AI 튜터 답변</div>
-                                                  <div className="tutor-response-content text-[14px] sm:text-[16px] text-slate-200 leading-relaxed whitespace-pre-wrap select-text text-left w-full">
-                                                    <LatexRenderer text={tutorAnswers[key].text} katexLoaded={katexLoaded} enableAddFormula={true} formulaSource="tutor" isMarkdown={true} />
-                                                  </div>
-                                                </div>
-                                              )}
-                                            </>
-                                          )}
-                                        </div>
-                                      );
-                                    })()}
-
-                                    {/* 보기별 정밀 분석 결과 */}
-                                {examOptionExplanations[idx]?.loading && (
-                                  <div className="py-2.5 flex flex-col gap-1.5 animate-pulse select-text">
-                                    <div className="text-[10px] text-amber-400 font-bold flex items-center gap-1.5">
-                                      <div className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-ping"></div>
-                                      <span>⏳ AI가 각 보기의 정/오답 메커니즘을 정밀 분석 중...</span>
-                                    </div>
-                                    <div className="h-4 bg-slate-800 rounded w-5/6"></div>
-                                    <div className="h-4 bg-slate-800 rounded w-4/6"></div>
-                                  </div>
-                                )}
-                                {examOptionExplanations[idx]?.error && (
-                                  <div className="text-[10px] text-rose-400 font-bold select-text">❌ 보기 해설 실패: {examOptionExplanations[idx].error}</div>
-                                )}
-                                {examOptionExplanations[idx]?.text && !examOptionExplanations[idx]?.loading && (
-                                    <div className="mt-2 select-text w-full">
-                                    <div className="text-[14px] sm:text-[16px] font-black text-amber-400 mb-2">🔍 보기별 정밀 분석 해설 (오답 및 정답 사유)</div>
-                                    <div className="text-[14px] sm:text-[16px] text-slate-200 leading-relaxed whitespace-pre-wrap select-text">
-                                      <LatexRenderer text={examOptionExplanations[idx].text} katexLoaded={katexLoaded} enableAddFormula={true} />
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Subjective Reveal */}
-                      {isSubj && (
-                          isCalculationQuestion(q, selectedTopic?.category || examTopic?.category) ? (() => {
-                            const healedQ = healQuizQuestionObject(q);
-                            const items = healedQ.calcItems || [];
-                            const isRevd = !!examRevealed[idx];
-                            return (
-                            <div className="space-y-3 w-full animate-fade-in">
-                              <div className={`p-3.5 sm:p-5 rounded-xl border space-y-4 text-left transition-all ${getSubjectiveContainerClasses(idx, !!examRevealed[idx])}`}>
-                                <div className="flex items-center justify-between border-b border-slate-700/60 pb-2.5">
-                                  <span className="text-xs sm:text-sm font-extrabold text-sky-400 flex items-center gap-1.5">
-                                    <span>🔢</span> 수치 계산 답안 작성
-                                  </span>
-                                  <span className="text-xs text-slate-400 font-medium">
-                                    {`총 ${items.length}개 항목`}
-                                  </span>
-                                </div>
-
-                                <div className="space-y-3">
-                                  {items.map((item, iIdx) => {
-                                      const inputId = item.id || `INPUT_${iIdx+1}`;
-                                      const inputKey = `${idx}_${inputId}`;
-                                      const gradingResult = examTableGradingResults[inputKey];
-                                      const score = gradingResult?.score;
-                                      const isCorrect = gradingResult ? gradingResult.isCorrect : false;
-
-                                      let textColorClass = 'text-slate-100 border-slate-700/80 focus:border-sky-500 font-medium';
-                                      if (isRevd) {
-                                        if (isCorrect || (score !== undefined && score >= 8)) {
-                                          textColorClass = 'text-emerald-400 font-bold border-emerald-500/50 bg-emerald-950/20';
-                                        } else if (score !== undefined && score >= 5) {
-                                          textColorClass = 'text-yellow-400 font-bold border-yellow-500/50 bg-yellow-950/20';
-                                        } else if (gradingResult) {
-                                          textColorClass = 'text-rose-400 font-bold border-rose-500/50 bg-rose-950/20';
-                                        }
-                                      }
-
-                                      return (
-                                        <div key={item.id || iIdx} className="space-y-1.5 text-left">
-                                          <div className="text-xs sm:text-sm font-bold text-sky-300 flex items-center justify-between pl-0.5">
-                                            <LatexRenderer text={item.label || `(${iIdx + 1}) 수치 항목`} katexLoaded={katexLoaded} />
-                                            {isRevd && (
-                                              <button
-                                                type="button"
-                                                disabled={gradingLoading[inputKey] || gradingLoading[idx]}
-                                                onClick={async (e) => {
-                                                  e.stopPropagation();
-                                                  if (gradingLoading[inputKey] || gradingLoading[idx]) return;
-                                                  await gradeTableQuestion(idx, q, [inputId], true);
-                                                }}
-                                                className={`text-xs px-2.5 py-0.5 rounded-lg font-black transition-all cursor-pointer flex items-center gap-1 border shadow-sm ${
-                                                  isCorrect || (score !== undefined && score >= 8)
-                                                    ? 'bg-emerald-950/60 text-emerald-400 border-emerald-500/50 hover:bg-emerald-900/80 active:scale-95'
-                                                    : (score !== undefined && score >= 5
-                                                        ? 'bg-yellow-950/60 text-yellow-400 border-yellow-500/50 hover:bg-yellow-900/80 active:scale-95'
-                                                        : 'bg-rose-950/60 text-rose-400 border-rose-500/50 hover:bg-rose-900/80 active:scale-95')
-                                                }`}
-                                                title="클릭 시 이 수치 항목만 AI 재채점 수행"
-                                              >
-                                                {gradingLoading[inputKey] || gradingLoading[idx] ? (
-                                                  <span className="animate-spin text-[10px]">⏳</span>
-                                                ) : null}
-                                                <span>
-                                                  {gradingResult?.isError || score === undefined || score === null
-                                                    ? '재채점'
-                                                    : `${Math.round(((score / 10) * (25 / items.length)) * 10) / 10}점`}
-                                                </span>
-                                                <span className="text-[10px] opacity-75">🔄</span>
-                                              </button>
-                                            )}
-                                          </div>
-                                          <BufferedTextarea
-                                            disabled={gradingLoading[idx] || gradingLoading[inputKey]}
-                                            data-answer-key={inputKey}
-                                            value={examTableAnswers[inputKey] || ''}
-                                            onChange={(val) => {
-                                              examTableAnswersRef.current[inputKey] = val;
-                                              setExamTableAnswers(prev => ({ ...prev, [inputKey]: val }));
-                                            }}
-                                            onKeystroke={(val) => {
-                                              examTableAnswersRef.current[inputKey] = val;
-                                            }}
-                                            onKeyDown={async (e) => {
-                                              if (e.key === 'Enter' && !e.shiftKey) {
-                                                e.preventDefault();
-                                                if (gradingLoading[inputKey] || gradingLoading[idx]) return;
-                                                if (examRevealed[idx]) {
-                                                  await gradeTableQuestion(idx, q, [inputId], true);
-                                                } else {
-                                                  await gradeTableQuestion(idx, q);
-                                                  setExamRevealed(prev => ({ ...prev, [idx]: true }));
-                                                }
-                                              }
-                                            }}
-                                            placeholder="계산 공식 대입 과정 및 최종 수치 답안을 입력하세요..."
-                                            className={`w-full bg-slate-950 border rounded-lg p-2.5 text-xs sm:text-sm resize-none min-h-[48px] focus:ring-1 focus:ring-sky-500 transition-all ${textColorClass}`}
-                                          />
-                                        </div>
-                                      );
-                                    })}
-                                </div>
-
-                                {!examRevealed[idx] ? (
-                                  <button
-                                    onClick={async () => {
-                                      if (gradingLoading[idx]) return;
-                                      await gradeTableQuestion(idx, q);
-                                      setExamRevealed(prev => ({ ...prev, [idx]: true }));
-                                    }}
-                                    className={`w-full py-3 bg-sky-600 hover:bg-sky-500 text-white border border-sky-400/40 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-sky-600/20 font-black ${
-                                      gradingLoading[idx] ? 'opacity-50 pointer-events-none' : ''
-                                    }`}
-                                  >
-                                    {gradingLoading[idx] ? 'AI 계산 채점 진행 중...' : '계산 답안 제출 및 채점하기 →'}
-                                  </button>
-                                ) : (
-                                  <div className="space-y-3 text-left">
-                                    <div className={`p-3 rounded-xl font-bold text-sm ${getTableBannerTitleClasses(idx, q)}`}>
-                                      <span>{getTableBannerStatusText(idx, q)}</span>
-                                    </div>
-                                    {q.explanation && (
-                                      <div className="p-3 bg-slate-900/90 rounded-xl border border-slate-800 text-xs sm:text-sm leading-relaxed">
-                                        <span className="font-extrabold text-amber-400">📝 풀이 및 해설:</span>
-                                        <div className="mt-1 text-slate-200">
-                                          <LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" />
-                                        </div>
-                                      </div>
-                                    )}
-                                    {renderDetailedTableFeedback(idx, q, 25)}
-                                    {renderCardTutorChat(eKey, q)}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                            );
-                          })() : (!isCalculationQuestion(q, selectedTopic?.category || examTopic?.category) && !!(q.tableData || q.comparisonTableData)) ? (
-                            <div className="space-y-3 w-full">
-                              {(() => {
-                                const scoredIndices = [];
-                                examQuestions.forEach((_, i) => {
-                                  scoredIndices.push(i);
-                                });
-                                const M = scoredIndices.length;
-                                const baseWeight = M > 0 ? Math.floor(100 / M) : 10;
-                                const remainder = M > 0 ? (100 - (baseWeight * M)) : 0;
-                                const sIdx = scoredIndices.indexOf(idx);
-                                const W = sIdx !== -1 ? (sIdx < remainder ? (baseWeight + 1) : baseWeight) : 0;
-                                return (
-                                  <TableQuiz 
-                                    questionIdx={idx} 
-                                    q={q} 
-                                    tableAnswers={examTableAnswers} 
-                                    setTableAnswers={setExamTableAnswers} 
-                                    tableAnswersRef={examTableAnswersRef}
-                                    revealed={!!examRevealed[idx]} 
-                                    katexLoaded={katexLoaded} 
-                                    tableGradingResults={examTableGradingResults}
-                                    weight={W}
-                                    onSubmit={examQuizHandlers[idx]?.onSubmitTable}
-                                    onGradeOverviewStep={examQuizHandlers[idx]?.onGradeOverviewStep}
-                                    gradingLoading={!!gradingLoading[idx]}
-                                    gradeSingleTableCell={stableGradeSingleTableCell}
-                                    cellGradingLoading={cellGradingLoading}
-                                    floatedTableId={floatedTableId}
-                                    setFloatedTableId={setFloatedTableId}
-                                    isExam={true}
-                                  />
-                                );
-                              })()}
-                              {!examRevealed[idx] ? (
-                                !isOverviewReview(q) && !isNATMFlowchart(idx, q, true) && (
-                                  <button
-                                    onClick={async () => {
-                                      if (gradingLoading[idx]) return;
-                                      await gradeTableQuestion(idx, q);
-                                      setExamRevealed(prev => ({ ...prev, [idx]: true }));
-                                    }}
-                                    className={`w-full py-3 bg-slate-600 hover:bg-slate-500 text-white border border-slate-500/50 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-slate-600/10 font-black ${
-                                      gradingLoading[idx] ? 'opacity-50 pointer-events-none' : ''
-                                    }`}
-                                  >
-                                    {gradingLoading[idx] ? 'AI 채점 진행 중...' : '제출하고 채점하기 →'}
-                                  </button>
-                                )
-                              ) : (() => {
-                                const isOverview = isOverviewReview(q);
-                                if (isOverview) {
-                                  return (
-                                    <div className="mt-2.5 pt-2.5 border-t border-slate-800/40 text-left">
-                                      {renderCardTutorChat(eKey, q)}
-                                    </div>
-                                  );
-                                }
-                                if (isNATMFlowchart(idx, q, true)) {
-                                  return null;
-                                }
-                                return (
-                                  <div className={`p-0 sm:p-4 rounded-none sm:rounded-xl border-0 sm:border space-y-3 text-left transition-all ${getTableContainerClasses(idx, q, !!examRevealed[idx])}`}>
-                                    {/* 테이블 주관식 개별 피드백 */}
-                                    <div className={`text-[14px] sm:text-[16px] font-black flex justify-between items-center ${getTableBannerTitleClasses(idx, q)}`}>
-                                      <span>{getTableBannerStatusText(idx, q)}</span>
-                                    </div>
-                                    {q.explanation && (
-                                      <div className="mt-2 pt-2 border-t border-current/10 text-[14px] sm:text-[16px] select-text">
-                                        <span className="font-extrabold text-amber-400">📝 해설:</span>
-                                        <div className="mt-1 text-[14px] sm:text-[16px] text-slate-200 leading-relaxed">
-                                          <LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" />
-                                        </div>
-                                      </div>
-                                    )}
-                                    {renderDetailedTableFeedback(idx, q, W)}
-                                    {renderCardTutorChat(eKey, q)}
-                                  </div>
-                                );
-                              })()}
-                            </div>
-                          ) : (!q.tableData && !q.comparisonTableData && !isNATMFlowchart(idx, q, true)) ? (
-                            <div className="space-y-3 w-full animate-fade-in">
-                              <div className={`p-0 sm:p-4 rounded-none sm:rounded-xl border-0 sm:border space-y-3 text-left transition-all ${getSubjectiveContainerClasses(idx, !!examRevealed[idx])}`}>
-                                <div className="space-y-1">
-                                  <div className="relative">
-                                      <BufferedTextarea
-                                        disabled={gradingLoading[idx]}
-                                        value={examTableAnswers[`${idx}_INPUT`] || ''}
-                                        onChange={(val) => {
-                                          examTableAnswersRef.current[`${idx}_INPUT`] = val;
-                                          setExamTableAnswers(prev => ({ ...prev, [`${idx}_INPUT`]: val }));
-                                        }}
-                                        onKeystroke={(val) => {
-                                          examTableAnswersRef.current[`${idx}_INPUT`] = val;
-                                        }}
-                                        onKeyDown={async (e) => {
-                                          if (e.key === 'Enter' && !e.shiftKey) {
-                                            e.preventDefault();
-                                            if (!gradingLoading[idx]) {
-                                              await gradeSubjectiveQuestion(idx, q);
-                                              setExamRevealed(prev => ({ ...prev, [idx]: true }));
-                                            }
-                                          }
-                                        }}
-                                        rows={1}
-                                        placeholder={q.type === '주관식 (개요)' ? "핵심 키워드들을 쉼표(,)로 구분하여 입력하세요 (예: 키워드1, 키워드2, 키워드3)" : (q.type === '주관식 (단답형)' || q.type === '주관식 (단답)') ? "답안을 입력하세요 (한글 50~120자 내외)" : "답안을 입력하세요 (한글 10~15자 내외)"}
-                                        className={`w-full bg-slate-900 border focus:border-amber-500 rounded-xl pl-3 pr-[60px] py-2 text-[14px] sm:text-[16px] focus:outline-none transition-all resize-none overflow-hidden ${getSubjectiveColorClasses(idx, !!examRevealed[idx])}`}
-                                      />
-                                    {examTableGradingResults[`${idx}_INPUT`]?.score !== undefined && (() => {
-                                      const displayScore = Math.round(((examTableGradingResults[`${idx}_INPUT`].score / 10) * W) * 10) / 10;
-                                      const isLoading = gradingLoading[idx];
-                                      return (
-                                        <button
-                                          disabled={isLoading}
-                                          onClick={async (e) => {
-                                            e.stopPropagation();
-                                            if (isLoading) return;
-                                            await gradeSubjectiveQuestion(idx, q, true);
-                                            setExamRevealed(prev => ({ ...prev, [idx]: true }));
-                                          }}
-                                          title="클릭 시 이 문항을 재평가합니다"
-                                          className={`absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 select-none z-10 font-black text-[10px] text-amber-400 bg-transparent border-0 cursor-pointer hover:underline ${
-                                            isLoading ? 'animate-pulse' : ''
-                                          }`}
-                                          style={{ outline: 'none' }}
-                                        >
-                                          {isLoading ? (
-                                            <span className="flex items-center gap-1">
-                                              <svg className="animate-spin h-3 w-3 text-amber-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                              </svg>
-                                              ...
-                                            </span>
-                                          ) : (
-                                            `${displayScore}점 ↻`
-                                          )}
-                                        </button>
-                                      );
-                                    })()}
-
-
-</div>
-                                </div>
-                                {examRevealed[idx] && examTableGradingResults[`${idx}_INPUT`] && (
-                                  <div className="mt-2 p-0 sm:p-2.5 select-text text-left animate-fade-in text-slate-100 text-[14px] sm:text-[16px]">
-                                    <div className="text-[14px] sm:text-[16px] font-black flex justify-between items-center mb-0.5">
-                                      <span className={getSubjectiveTextColorClass(idx)}>{getSubjectiveStatusText(idx)}</span>
-                                    </div>
-                                    <div className="text-[14px] sm:text-[16px] leading-relaxed opacity-90"><LatexRenderer text={examTableGradingResults[`${idx}_INPUT`].reason} katexLoaded={katexLoaded} isMarkdown={true} highlightBold={true} /></div>
-                                    <div className="mt-1.5 pt-1.5 border-t border-current/10 text-[14px] sm:text-[16px] select-text model-answer-section">
-                                      <span className="font-extrabold">💡 모범 답안:</span>
-                                      <div className="mt-1 text-[14px] sm:text-[16px] text-slate-200 leading-relaxed">
-                                        <LatexRenderer 
-                                          text={
-                                            (() => {
-                                              const ans = getCanonicalModelAnswer(q);
-                                              const grading = examTableGradingResults[`${idx}_INPUT`];
-                                              let baseAns = (grading?.suggestedModelAnswer && !/^(success|ok|true|false)$/i.test(grading.suggestedModelAnswer.trim()))
-                                                ? grading.suggestedModelAnswer
-                                                : ans;
-                                              baseAns = stripHtmlTagsFromRawData(baseAns);
-                                              return baseAns;
-                                            })()
-                                          } 
-                                          katexLoaded={katexLoaded} 
-                                          isMarkdown={true} 
-                                          highlightBold={true} 
-                                          enableAddFormula={true} 
-                                        />
-                                      </div>
-                                    </div>
-                                    {q.concept && (!q.formula || q.concept !== getCanonicalModelAnswer(q)) && (
-                                      <div className="mt-2 pt-2 border-t border-current/10 text-[14px] sm:text-[16px] select-text">
-                                        <span className="font-extrabold text-indigo-400">💡 핵심 개념:</span>
-                                        <div className="mt-1 text-[14px] sm:text-[16px] text-slate-200 leading-relaxed">
-                                          <LatexRenderer text={q.concept} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} />
-                                        </div>
-                                      </div>
-                                    )}
-                                    {q.explanation && (
-                                      <div className="mt-2 pt-2 border-t border-current/10 text-[14px] sm:text-[16px] select-text">
-                                        <span className="font-extrabold text-amber-400">📝 해설:</span>
-                                        <div className="mt-1 text-[14px] sm:text-[16px] text-slate-200 leading-relaxed">
-                                          <LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" />
-                                        </div>
-                                      </div>
-                                    )}
-                                    <div className="mt-2.5 pt-2.5 border-0 sm:border-t sm:border-current/10 text-left">
-                                      {renderCardTutorChat(eKey, q)}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                              {!examRevealed[idx] && !isNATMFlowchart(idx, q, true) ? (
-                                <button
-                                  onClick={async () => {
-                                    if (gradingLoading[idx]) return;
-                                    await gradeSubjectiveQuestion(idx, q);
-                                    setExamRevealed(prev => ({ ...prev, [idx]: true }));
-                                  }}
-                                  className={`w-full py-3 bg-slate-600 hover:bg-slate-500 text-white border border-slate-500/50 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 shadow-md shadow-slate-600/10 font-black ${
-                                    gradingLoading[idx] ? 'opacity-50 pointer-events-none' : ''
-                                  }`}
-                                >
-                                  {gradingLoading[idx] ? 'AI 채점 진행 중...' : '제출하고 채점하기 →'}
-                                </button>
-                              ) : (
-                                false && (
-                                  <div className="md:bg-blue-950/40 md:border md:border-blue-500/30 md:rounded-xl md:p-4 p-0 bg-transparent border-0 space-y-2">
-                                    <div className="flex justify-between items-center text-[11px] font-black text-amber-400">
-                                      <span>📝 상세 해설</span>
-                                      <button
-                                        onClick={() => setExamRevealed(prev => ({ ...prev, [idx]: false }))}
-                                        className="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded transition-colors cursor-pointer font-bold"
-                                        title="답안 접기"
-                                      >
-                                        접기 ✕
-                                      </button>
-                                    </div>
-                                    {q.concept && (
-                                      <div className="space-y-1 text-left">
-                                        <span className="text-[10px] font-black text-indigo-400">💡 핵심 개념: </span>
-                                        <div className="text-sm text-slate-200 leading-relaxed"><LatexRenderer text={q.concept} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} /></div>
-                                    </div>
-                                    )}
-                                    {q.explanation && (
-                                      <div className="space-y-1 text-left pt-2 border-t border-amber-500/10">
-                                        <span className="text-[10px] font-black text-amber-400">📝 해설: </span>
-                                        <div className="text-sm text-slate-200 leading-relaxed"><LatexRenderer text={q.explanation} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} isExplanation={true} formulaSource="tutor" /></div>
-                                      </div>
-                                    )}
-                                    {renderCardTutorChat(eKey, q)}
-                                  </div>
-                                )
-                              )}
-                            </div>
-                          ) : (
-                            !examRevealed[idx] ? (
-                              <button
-                                onClick={() => setExamRevealed(prev => ({ ...prev, [idx]: true }))}
-                                className="w-full py-3 border-2 border-dashed border-slate-600 hover:border-amber-500 rounded-xl text-xs font-bold text-slate-400 hover:text-amber-300 transition-all duration-200"
-                              >
-                                💡 머릿속으로 답안을 구성한 뒤 → 정답 확인
-                              </button>
-                            ) : (
-                              <div className="md:bg-blue-950/40 md:border md:border-blue-500/30 md:rounded-xl md:p-4 p-0 bg-transparent border-0 space-y-2 model-answer-section">
-                                <div className="flex justify-between items-center text-[11px] font-black text-amber-400">
-                                  <span>📝 모범 답안</span>
-                                </div>
-                                <div className="text-sm text-slate-200 leading-relaxed">
-                                  <LatexRenderer text={q.answer || '답안 없음'} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} />
-                                </div>
-                                {q.concept && (
-                                  <div className="pt-2 border-t border-amber-500/10">
-                                    <span className="text-[10px] font-black text-indigo-400">💡 핵심 개념: </span>
-                                    <span className="text-[10px] text-slate-300">{q.concept}</span>
-                                  </div>
-                                )}
-                              </div>
-                            )
-                          )
-                        )}
-                    </div>
-                  );
-                })}
-
-                {loadingExam && (
-                  <div className="bg-slateCustom-900 border border-violet-500/30 rounded-2xl p-6 text-center animate-pulse flex flex-col items-center justify-center gap-3">
-                    <div className="p-3 bg-violet-950/80 text-violet-400 rounded-full animate-bounce">
-                      <Brain size={28} />
-                    </div>
-                    <div className="space-y-1">
-                      <h5 className="text-sm font-bold text-white">Gemini AI가 추가 10문항을 생성하고 있습니다...</h5>
-                      <p className="text-[11px] text-slate-400">1~10번 문항이 삭제되었으며, 기존 남은 문제들을 푸는 동안 백그라운드에서 신규 문항이 하단에 자동으로 채워집니다.</p>
-                    </div>
-                  </div>
-                )}
-
-                {examQuestions.length > 0 && !loadingExam && (
-                  <div className="exam-card-item text-center py-6">
-                    <div className="inline-flex items-center gap-3 bg-amber-950/60 border border-amber-500/20 rounded-2xl px-6 py-4">
-                      <Award size={20} className="text-amber-400" />
-                      <div className="text-left">
-                        <div className="text-xs text-amber-300 font-black">종합평가 완료</div>
-                        <div className="text-sm text-white font-extrabold">
-                          객관식 정답률: {Math.round(Object.keys(examAnswers).filter(i => examAnswers[i] === examQuestions[parseInt(i)]?.answer).length / Math.max(examQuestions.filter(q => q.type === '객관식').length, 1) * 100)}%
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-              </div>
-            </div>
-
-            {/* Middle: Gutter (Takes exactly 50px width on Desktop) */}
-            <div 
-              onMouseDown={startResize}
-              onTouchStart={startResize}
-              style={{ touchAction: 'none' }}
-              className={`${isDesktop ? 'flex md:w-[50px]' : 'hidden'} h-full shrink-0 relative items-center justify-center bg-slateCustom-950/20 cursor-col-resize select-none hover:bg-slate-800/25 active:bg-amber-500/10 transition-colors group`}
-            >
-              <div className="absolute inset-y-0 w-px bg-slate-800/80 group-hover:bg-slate-700/80 group-active:bg-amber-500/50 transition-colors pointer-events-none" />
-              {/* Floating Scroll Button Capsule (Floats beautifully in the center of the empty gutter) */}
-              <div 
-                className="flex flex-col gap-2.5 p-2 rounded-full bg-slateCustom-950/90 border border-slate-700/40 backdrop-blur-xl shadow-[0_12px_40px_rgba(0,0,0,0.9)] hover:shadow-amber-500/10 hover:border-amber-500/30 select-none z-30 transition-all duration-300 hover:scale-105 cursor-default"
-                title="문제 위/아래 이동"
-              >
-                <button 
-                  onClick={(e) => { e.stopPropagation(); handleScrollExamQuestion('up'); }}
-                  className="p-2 sm:p-2.5 rounded-full bg-slate-800/90 hover:bg-amber-600 text-slate-300 hover:text-white transition-all duration-300 active:scale-90 shadow-md border border-slate-700/60 hover:border-amber-400 hover:shadow-amber-650/30 cursor-pointer flex items-center justify-center group/btn"
-                  title="이전 문제로 스크롤"
-                >
-                  <ChevronUp size={14} className="group-hover/btn:-translate-y-0.5 transition-transform" />
-                </button>
-                
-                <button 
-                  onClick={(e) => { e.stopPropagation(); handleScrollExamQuestion('down'); }}
-                  className="p-2 sm:p-2.5 rounded-full bg-slate-800/90 hover:bg-amber-600 text-slate-300 hover:text-white transition-all duration-300 active:scale-90 shadow-md border border-slate-700/60 hover:border-amber-400 hover:shadow-amber-650/30 cursor-pointer flex items-center justify-center group/btn"
-                  title="다음 문제로 스크롤"
-                >
-                  <ChevronDown size={14} className="group-hover/btn:translate-y-0.5 transition-transform" />
-                </button>
-              </div>
-            </div>
-
-            <AiTutorSidebar
-              isDesktop={isDesktop}
-              isMobileLandscape={isMobileLandscape}
-              isMobileVisible={examMobileTab === 'tutor'}
-              headerActionsSlot={
-                <>
-                    {examTopic && (
-                      <div className="hidden md:flex items-center gap-1.5 mr-1.5">
-                        <button
-                          onClick={handleAddExamQuestions}
-                          disabled={loadingExam}
-                          className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 hover:text-white border border-indigo-500/40 transition-all cursor-pointer active:scale-95 shadow-md items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                          title="종합평가에 신규 AI 문제 10문항 추가 (기존 풀이 보존)"
-                        >
-                          {loadingExam ? (
-                            <svg className="animate-spin h-3 w-3 text-indigo-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                          ) : (
-                            <span>➕</span>
-                          )}
-                          <span>문제추가</span>
-                        </button>
-                        <button
-                          onClick={handleRefreshExamQuestions}
-                          disabled={loadingExam}
-                          className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-amber-950/80 hover:bg-amber-900 text-amber-300 hover:text-white border border-amber-500/40 transition-all cursor-pointer active:scale-95 shadow-md items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                          title="종합평가 전체 문제 실시간 AI 재출제"
-                        >
-                          {loadingExam ? (
-                            <svg className="animate-spin h-3 w-3 text-amber-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                          ) : (
-                            <span>🔄</span>
-                          )}
-                          <span>리프레쉬</span>
-                        </button>
-                        <button
-                          onClick={async () => {
-                            savedExamScroll.current = examBodyRef.current?.scrollTop || 0;
-                            try {
-                              const r = await fetch(`${API_BASE}/api/session/exam`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ 
-                                  examQuestions, 
-                                  examRevealed, 
-                                  examAnswers, 
-                                  examTopic,
-                                  tableAnswers: examTableAnswers,
-                                  tableGradingResults: examTableGradingResults,
-                                  savedExamScroll: savedExamScroll.current 
-                                }),
-                              });
-                              if (!r.ok) throw new Error('서버 응답 오류');
-                            } catch (e) {
-                              console.warn('세션 저장 실패:', e);
-                              showNotification('다른 기기와 동기화에 실패했습니다. 로컬에만 저장됩니다.', 'error');
-                            }
-                            setShowExam(false);
-                          }}
-                          className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-slateCustom-900 text-slate-300 hover:text-white border border-slate-800 hover:bg-slate-800/50 transition-all cursor-pointer active:scale-95 shadow-md items-center gap-1"
-                          title="화면만 숨김 (재개 시 문제 유지)"
-                        >
-                          <span>닫기</span>
-                        </button>
-                        <button
-                          onClick={async () => {
-                            if (window.confirm("종합평가를 종료하시겠습니까? (재개 시 새 문제가 생성됩니다)")) {
-                              try {
-                                await fetch(`${API_BASE}/api/session/exam`, { method: 'DELETE' });
-                              } catch (e) {
-                                console.warn('세션 삭제 실패:', e);
-                              }
-                              setShowExam(false); setExamQuestions([]); setExamRevealed({}); setExamAnswers({}); setExamTopic(null); setExamOptionExplanations({}); setExamTableAnswers({}); setExamTableGradingResults({}); setShowAnswersState({}); setExamShowAnswersState({});
-                            }
-                          }}
-                          className="px-2.5 py-1 text-[10px] font-black rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-350 hover:text-white border border-rose-500/40 transition-all cursor-pointer active:scale-95 shadow-md items-center gap-1"
-                          title="종합평가 종료 (재개 시 새 문제 생성)"
-                        >
-                          <span>종료</span>
-                        </button>
-                      </div>
-                    )}
-                    <button
-                      onClick={() => handleOverviewPromptRequest()}
-                      className="px-2.5 py-1 text-[10px] font-black rounded-lg transition-all cursor-pointer active:scale-95 shadow-md hidden md:flex items-center justify-center bg-slateCustom-900 text-rose-450 hover:text-rose-400 border border-slate-800/80 hover:bg-slate-800/50 mr-1"
-                      title="주제 개요 생성 팝업 열기"
-                    >
-                      <span>개</span>
-                    </button>
-                    <button
-                      onClick={() => handleAcronymPromptRequest('sidebar')}
-                      className="px-2.5 py-1 text-[10px] font-black rounded-lg transition-all cursor-pointer active:scale-95 shadow-md hidden md:flex items-center justify-center bg-slateCustom-900 text-emerald-400 hover:text-emerald-350 border border-slate-800/80 hover:bg-slate-800/50"
-                      title="앞글자(두문자) 암기법 생성 팝업 열기"
-                    >
-                      <span>두</span>
-                    </button>
-                </>
-              }
-              subHeaderSlot={null}
-              showFloatingCalculator={showFloatingCalculator}
-              toggleOrFocusCalculator={toggleOrFocusCalculator}
-              handleTogglePreferredModel={handleTogglePreferredModel}
-              onExitToMain={async () => {
-                savedQuizScroll.current = quizBodyRef.current?.scrollTop || 0;
-                flushQuizScrollSave();
-                if (selectedTopic?.isReadOnly) {
-                  setSelectedTopic(null);
-                } else {
-                  forceSaveActiveSessions();
-                  setSelectedTopic(null);
-                }
-              }}
+        <ChunkErrorBoundary fullScreen onClose={() => setShowExam(false)}>
+          <React.Suspense fallback={FULL_SCREEN_FALLBACK}>
+            <ComprehensiveExamModal
+              activeTutorInputKey={activeTutorInputKey}
+              adjustingInputKey={adjustingInputKey}
+              adjustingLoading={adjustingLoading}
+              adjustingText={adjustingText}
+              aiProgressMessage={aiProgressMessage}
+              aiProgressPercent={aiProgressPercent}
+              attachedImages={attachedImages}
+              cellGradingLoading={cellGradingLoading}
               chatBodyRef={chatBodyRef}
               chatHistory={chatHistory}
-              setChatHistory={setChatHistory}
-              setTutorAnswers={setTutorAnswers}
-              setTutorInputText={setTutorInputText}
-              setAttachedImage={setAttachedImage}
-              setRealTimeChatHistory={setRealTimeChatHistory}
-              forceSaveActiveSessions={forceSaveActiveSessions}
-              katexLoaded={katexLoaded}
-              tutorAttachedFormula={tutorAttachedFormula}
-              setTutorAttachedFormula={setTutorAttachedFormula}
-              isChatLoading={isChatLoading}
-              attachedImages={attachedImages}
-              handleRemoveAttachedImage={handleRemoveAttachedImage}
-              handleClearAttachedImage={handleClearAttachedImage}
-              composerRef={mobileChatInputRef}
               chatInputRef={chatInputRef}
-              fileInputRef={mobileTutorFileInputRef}
-              handleComposerSubmit={handleComposerSubmit}
+              examAnswers={examAnswers}
+              examBodyRef={examBodyRef}
+              examMobileTab={examMobileTab}
+              examOptionExplanations={examOptionExplanations}
+              examPull={examPull}
+              examQuestions={examQuestions}
+              examQuizHandlers={examQuizHandlers}
+              examRefreshing={examRefreshing}
+              examRevealed={examRevealed}
+              examSplitContainerRef={examSplitContainerRef}
+              examTableAnswers={examTableAnswers}
+              examTableAnswersRef={examTableAnswersRef}
+              examTableGradingResults={examTableGradingResults}
+              examTopic={examTopic}
+              examTouchStartY={examTouchStartY}
+              floatedTableId={floatedTableId}
+              flushQuizScrollSave={flushQuizScrollSave}
+              forceSaveActiveSessions={forceSaveActiveSessions}
+              getExamTotalScore={getExamTotalScore}
+              getSubjectiveColorClasses={getSubjectiveColorClasses}
+              getSubjectiveContainerClasses={getSubjectiveContainerClasses}
+              getSubjectiveStatusText={getSubjectiveStatusText}
+              getSubjectiveTextColorClass={getSubjectiveTextColorClass}
+              getTableBannerStatusText={getTableBannerStatusText}
+              getTableBannerTitleClasses={getTableBannerTitleClasses}
+              getTableContainerClasses={getTableContainerClasses}
+              gradeAcronymQuestion={gradeAcronymQuestion}
+              gradeSubjectiveQuestion={gradeSubjectiveQuestion}
+              gradeTableQuestion={gradeTableQuestion}
+              gradingLoading={gradingLoading}
+              handleAcronymPromptRequest={handleAcronymPromptRequest}
+              handleAddExamQuestions={handleAddExamQuestions}
+              handleAdjustQuestion={handleAdjustQuestion}
+              handleAskCardTutor={handleAskCardTutor}
+              handleClearAttachedImage={handleClearAttachedImage}
               handleComposerImageAttach={handleComposerImageAttach}
               handleComposerPasteImage={handleComposerPasteImage}
-              accentTheme="amber"
-              composerTheme="indigo"
-              userBubbleClass="tutor-msg-text px-4 py-2.5 rounded-2xl max-w-[95%] leading-relaxed bg-indigo-600 text-white rounded-br-sm min-w-0"
-              modelBubbleClass="tutor-msg-text leading-relaxed text-slate-200 md:bg-slate-800 md:border md:border-slate-700 md:rounded-bl-sm md:px-4 md:py-2.5 md:rounded-2xl md:max-w-[99%] bg-transparent border-0 p-0 max-w-full w-full min-w-0"
+              handleComposerSubmit={handleComposerSubmit}
+              handleDeleteExamQuestion={handleDeleteExamQuestion}
+              handleOpenAnswerPopup={handleOpenAnswerPopup}
+              handleOverviewPromptRequest={handleOverviewPromptRequest}
+              handlePullToRefreshReload={handlePullToRefreshReload}
+              handleRefreshExamQuestions={handleRefreshExamQuestions}
+              handleRegenerateQuestion={handleRegenerateQuestion}
+              handleRemoveAttachedImage={handleRemoveAttachedImage}
+              handleRequestHint={handleRequestHint}
+              handleRequestOptionExplanation={handleRequestOptionExplanation}
+              handleResetSingleExamAnswer={handleResetSingleExamAnswer}
+              handleScrollExamQuestion={handleScrollExamQuestion}
+              handleSwipeTouchEnd={handleSwipeTouchEnd}
+              handleSwipeTouchStart={handleSwipeTouchStart}
+              handleToggleFeedback={handleToggleFeedback}
+              handleTogglePreferredModel={handleTogglePreferredModel}
+              isChatLoading={isChatLoading}
+              isDesktop={isDesktop}
+              isDesktopNavOpen={isDesktopNavOpen}
+              isMobileLandscape={isMobileLandscape}
+              isTabletScreen={isTabletScreen}
+              katexLoaded={katexLoaded}
+              lastExamScrollbarClickTime={lastExamScrollbarClickTime}
+              loadingExam={loadingExam}
+              mobileChatInputRef={mobileChatInputRef}
+              mobileTutorFileInputRef={mobileTutorFileInputRef}
+              pdfjsLoaded={pdfjsLoaded}
+              questionFeedback={questionFeedback}
+              quizBodyRef={quizBodyRef}
+              regeneratingExam={regeneratingExam}
+              renderCardTutorChat={renderCardTutorChat}
+              renderDetailedTableFeedback={renderDetailedTableFeedback}
+              savedExamScroll={savedExamScroll}
+              savedQuizScroll={savedQuizScroll}
+              scrollToLastSolvedQuestion={scrollToLastSolvedQuestion}
+              selectedTopic={selectedTopic}
+              setActiveTutorInputKey={setActiveTutorInputKey}
+              setAdjustingInputKey={setAdjustingInputKey}
+              setAdjustingText={setAdjustingText}
+              setAttachedImage={setAttachedImage}
+              setChatHistory={setChatHistory}
+              setExamAnswers={setExamAnswers}
+              setExamMobileTab={setExamMobileTab}
+              setExamOptionExplanations={setExamOptionExplanations}
+              setExamPull={setExamPull}
+              setExamQuestions={setExamQuestions}
+              setExamRefreshing={setExamRefreshing}
+              setExamRevealed={setExamRevealed}
+              setExamShowAnswersState={setExamShowAnswersState}
+              setExamTableAnswers={setExamTableAnswers}
+              setExamTableGradingResults={setExamTableGradingResults}
+              setExamTopic={setExamTopic}
+              setFloatedTableId={setFloatedTableId}
+              setFocusedQuestion={setFocusedQuestion}
+              setRealTimeChatHistory={setRealTimeChatHistory}
+              setSelectedTopic={setSelectedTopic}
+              setShowAnswersState={setShowAnswersState}
+              setShowExam={setShowExam}
+              setTableAnswers={setTableAnswers}
+              setTableGradingResults={setTableGradingResults}
+              setTutorAnswers={setTutorAnswers}
+              setTutorAttachedFormula={setTutorAttachedFormula}
+              setTutorCollapsed={setTutorCollapsed}
+              setTutorInputText={setTutorInputText}
+              showExam={showExam}
+              showFloatingCalculator={showFloatingCalculator}
+              showNotification={showNotification}
+              stableGradeSingleTableCell={stableGradeSingleTableCell}
+              startResize={startResize}
+              tabletNavHidden={tabletNavHidden}
+              toggleOrFocusCalculator={toggleOrFocusCalculator}
+              tutorAnswers={tutorAnswers}
+              tutorAttachedFormula={tutorAttachedFormula}
+              tutorCollapsed={tutorCollapsed}
+              tutorInputText={tutorInputText}
             />
-
-          </div>
-          </div>
-        </div>
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
 
-      {/* ===== ESSENTIAL FORMULA EXAM MODAL (주관식) ===== */}
       {showFormulaExam && (
-        <div 
-          onTouchStart={handleSwipeTouchStart}
-          onTouchEnd={(e) => handleSwipeTouchEnd(e, formulaMobileTab, setFormulaMobileTab)}
-          className={`fixed inset-y-0 right-0 left-0 z-[60] bg-slate-950 flex flex-col ${isDesktop ? 'pc-enlarged-text' : ''} overflow-hidden scrollbar-none-mobile`}
-          style={{
-            paddingLeft: isTabletScreen 
-              ? (tabletNavHidden ? '12px' : '144px')
-              : (isDesktop ? (isDesktopNavOpen ? '144px' : '0px') : '0px'),
-            transition: 'padding-left 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-          }}
-        >
-          
-          {/* Formula Header */}
-          {(!isDesktop) ? (
-            (formulaMobileTab === 'list' || isMobileLandscape) ? (
-              /* Mobile Portrait Header for Formulas Modal */
-              <div className="flex flex-col gap-3 px-4 py-4 bg-slateCustom-950 border-b border-slate-800/80 flex-shrink-0">
-                {/* Title Line */}
-                <h1 className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-brand-400 bg-clip-text text-transparent">
-                  필수공식
-                </h1>
-                
-                {/* 9 Category Switcher Buttons (2-row layout) */}
-                <div className="flex flex-col gap-2 w-full">
-                  {/* 첫 번째 줄: 오늘의 복습, 복습토픽, 종합평가, 답 */}
-                  <div className="flex gap-1.5 w-full">
-                    <button
-                      onClick={() => {
-                        handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, false);
-                        setShowFormulaExam(false);
-                        setViewMode('dashboard');
-                        setSelectedTopic(null);
-                        setShowExam(false);
-                        setShowTheoryExam(false);
-                        setShowAnswerSheet(false);
-                      }}
-                      className="flex-1 flex items-center justify-center gap-1 py-2 rounded-xl border border-slate-800/80 bg-slateCustom-900/60 text-slate-400 hover:text-white text-[10px] font-bold whitespace-nowrap"
-                    >
-                      <Calendar size={12} className="shrink-0" />
-                      <span>오늘 복습</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, false);
-                        setShowFormulaExam(false);
-                        setViewMode('all_topics');
-                        setSelectedTopic(null);
-                        setShowExam(false);
-                        setShowTheoryExam(false);
-                        setShowAnswerSheet(false);
-                      }}
-                      className="flex-1 flex items-center justify-center gap-1 py-2 rounded-xl border border-slate-800/80 bg-slateCustom-900/60 text-slate-400 hover:text-white text-[10px] font-bold whitespace-nowrap"
-                    >
-                      <List size={12} className="shrink-0" />
-                      <span>복습토픽</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, false);
-                        setShowFormulaExam(false);
-                        setSelectedTopic(null);
-                        setShowTheoryExam(false);
-                        setShowAnswerSheet(false);
-                        handleOpenExam();
-                      }}
-                      className="flex-1 flex items-center justify-center gap-1 py-2 rounded-xl border border-slate-800/80 bg-slateCustom-900/60 text-amber-400 hover:text-amber-200 text-[10px] font-bold whitespace-nowrap"
-                    >
-                      <Award size={12} className="shrink-0" />
-                      <span>종합평가</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, false);
-                        setShowFormulaExam(false);
-                        setSelectedTopic(null);
-                        setShowExam(false);
-                        setShowTheoryExam(false);
-                        handleOpenAnswerSheet();
-                      }}
-                      className="flex-1 flex items-center justify-center py-2 rounded-xl border border-slate-800/80 bg-slateCustom-900/60 text-emerald-400 hover:text-emerald-200 text-[10px] font-bold whitespace-nowrap"
-                    >
-                      <span>답</span>
-                    </button>
-                  </div>
-
-                  {/* 두 번째 줄: 필수공식 서브탭 5개 버튼 */}
-                  <div className="grid grid-cols-5 gap-1 w-full">
-                    {[
-                      { label: '공식', tab: 'formula' },
-                      { label: '표', tab: 'table' },
-                      { label: '두글자', tab: 'acronym' },
-                      { label: '개요', tab: 'overview' },
-                      { label: '그림', tab: 'image' }
-                    ].map((b) => (
-                      <button
-                        key={b.tab}
-                        onClick={() => {
-                          setFormulaSubTab(b.tab);
-                        }}
-                        className={`py-2 rounded-xl text-[10.5px] font-bold cursor-pointer transition-all duration-150 active:scale-95 select-none border text-center whitespace-nowrap ${
-                          formulaSubTab === b.tab
-                            ? 'bg-gradient-to-tr from-rose-600 to-pink-500 text-white border-rose-500 shadow-md glow-rose'
-                            : 'bg-slateCustom-900/60 text-slate-100 border-slate-800/80 hover:text-white hover:bg-rose-955/40'
-                        }`}
-                      >
-                        {b.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Topic Search Box (공식퀴즈 버튼 숨김) */}
-                <div className="flex items-center gap-2 w-full mt-1">
-                  <div className="relative flex items-center flex-grow">
-                    <Search size={14} className="absolute left-3 text-slate-500 pointer-events-none" />
-                    <input
-                      type="text"
-                      placeholder="공식 제목 검색..."
-                      value={formulaSearchQuery}
-                      onChange={(e) => setFormulaSearchQuery(e.target.value)}
-                      className="w-full pl-9 pr-8 py-2 bg-slateCustom-900/60 hover:bg-slateCustom-900 border border-slate-700/50 focus:border-rose-500/50 text-white placeholder-slate-500 text-xs rounded-xl focus:outline-none transition-all duration-200"
-                    />
-                    {formulaSearchQuery && (
-                      <button
-                        onClick={() => setFormulaSearchQuery('')}
-                        className="absolute right-2.5 p-0.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer flex items-center justify-center"
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : null
-          ) : (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-4 bg-slateCustom-950 border-b border-rose-500/20 flex-shrink-0 gap-4 ">
-              <div className="flex items-start gap-3 min-w-0 w-full sm:w-auto">
-                <div className="min-w-0 flex-grow">
-                  <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-                    <h3 className="font-bold text-white text-xs sm:text-sm truncate sm:whitespace-normal">
-                      전공 필수 공식 집중 평가 (주관식 인출)
-                    </h3>
-
-
-                    {lastActiveReview && (
-                      <button
-                        onClick={() => {
-                          handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, false);
-                          setShowFormulaExam(false);
-                          handleOpenLastActiveReview();
-                        }}
-                        className="py-1 px-3 bg-light-rainbow-animate text-slate-950 text-[11px] font-black rounded-lg transition-all duration-200 active:scale-[0.97] hidden md:flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/10 hover:shadow-emerald-600/20 cursor-pointer border border-slate-700/30 select-none whitespace-nowrap hover:scale-[1.02]"
-                        title={`가장 최근 진행한 복습: [${lastActiveReview.title}] (클릭 시 이어서 학습)`}
-                      >
-                        <Clock size={11} className="text-slate-950 animate-pulse-slow shrink-0" />
-                        <span className="max-w-[120px] truncate">공부중: {lastActiveReview.title}</span>
-                      </button>
-                    )}
-
-                    {/* Moved Search Box */}
-                    <div className="relative flex items-center min-w-[200px] sm:min-w-[240px] flex-grow sm:flex-grow-0 ml-1">
-                      <Search size={14} className="absolute left-3 text-slate-500 pointer-events-none" />
-                      <input
-                        type="text"
-                        placeholder="공식 제목 검색..."
-                        value={formulaSearchQuery}
-                        onChange={(e) => setFormulaSearchQuery(e.target.value)}
-                        className="w-full pl-9 pr-8 py-1.5 bg-slateCustom-900/60 hover:bg-slateCustom-900 border border-slate-800 focus:border-rose-500/50 text-white placeholder-slate-500 text-xs rounded-xl focus:outline-none transition-all duration-200"
-                      />
-                      {formulaSearchQuery && (
-                        <button
-                          onClick={() => setFormulaSearchQuery('')}
-                          className="absolute right-2.5 p-0.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer flex items-center justify-center"
-                        >
-                          <X size={12} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              
-              <div className="flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-end border-t border-slate-800/40 sm:border-t-0 pt-3 sm:pt-0">
-                {selectedTopic && selectedTopic.pdf_name && !(selectedTopic.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_')) && (
-                  <button
-                    onClick={handleOpenOriginalReport}
-                    className="px-3 py-2 text-xs font-black rounded-xl bg-violet-950/80 hover:bg-violet-900 text-violet-300 hover:text-white border border-violet-500/40 transition-all cursor-pointer active:scale-95 shadow-md flex items-center justify-center gap-1.5"
-                    title="원본 보고서 파일(HTML/PDF) 팝업 열기"
-                  >
-                    <FileText size={12} className="flex-shrink-0" />
-                    <span>원보고서</span>
-                  </button>
-                )}
-                {selectedTopic && !(selectedTopic.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_')) && (() => {
-                  const isSlideGen = !!generatingSlideTopicIds[String(selectedTopic.id)];
-                  return (
-                    <button
-                      onClick={() => handleOpenTopicSlides(selectedTopic.id, selectedTopic.title)}
-                      className={`px-3 py-2 text-xs font-black rounded-xl ${
-                        isSlideGen
-                          ? 'bg-amber-900/90 text-amber-200 border-amber-400 animate-pulse'
-                          : 'bg-gradient-to-r from-amber-950/80 to-orange-950/80 hover:from-amber-900 hover:to-orange-900 text-amber-300 hover:text-white border border-amber-500/40'
-                      } transition-all cursor-pointer active:scale-95 shadow-md flex items-center justify-center gap-1.5`}
-                      title={isSlideGen ? "백그라운드에서 5장 슬라이드 작성 중... (클릭하여 현황 확인)" : "토픽 5장 슬라이드 자료(NotebookLM PPT) 보기"}
-                    >
-                      {isSlideGen ? (
-                        <RefreshCw size={13} className="text-amber-400 animate-spin flex-shrink-0" />
-                      ) : (
-                        <Presentation size={13} className="text-amber-400 flex-shrink-0" />
-                      )}
-                      <span>{isSlideGen ? 'PPT ⏳작성중' : 'PPT'}</span>
-                    </button>
-                  );
-                })()}
-                {selectedTopic && (
-                      <div className="hidden md:flex items-center gap-1.5 mr-1.5">
-                        <button
-                          type="button"
-                          onClick={handleTogglePreferredModel}
-                          className="px-3 py-2 text-xs font-black rounded-xl bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 hover:text-white border border-emerald-500/40 transition-all cursor-pointer active:scale-95 shadow-md flex items-center justify-center gap-1.5 select-none"
-                          title="단계별 API 모델 설정 (Claude / 3.5 Lite · 3.8 Flash · 4 Hydrogen · Helium · 4 Neon · 4 Carbon)"
-                        >
-                          <span className="text-emerald-300 flex-shrink-0">⚡</span>
-                          <span>API</span>
-                        </button>
-                        <button
-                          onClick={async () => { 
-                            savedQuizScroll.current = quizBodyRef.current?.scrollTop || 0; 
-                            if (selectedTopic?.isReadOnly) {
-                              setSelectedTopic(null); 
-                            } else {
-                              forceSaveActiveSessions();
-                              setSelectedTopic(null); 
-                            }
-                          }}
-                          className="px-3 py-2 text-xs font-black rounded-xl bg-slateCustom-900 text-slate-300 hover:text-white border border-slate-800 hover:bg-slate-800/50 transition-all cursor-pointer active:scale-95 shadow-md text-center"
-                        >
-                          종료
-                        </button>
-                      </div>
-                    )}
-                {/* 두문자/개요 통합 버튼 + 팝업 */}
-                <div className="relative hidden md:flex items-center mr-1.5">
-                  <button
-                    onClick={() => setShowMemoryTypeSelectPopup(prev => !prev)}
-                    className="px-3 py-2 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center bg-slateCustom-900 text-violet-400 hover:text-violet-300 border border-slate-800 hover:bg-slate-800/50"
-                    title="두문자 또는 개요 생성 팝업 열기"
-                  >
-                    <span>두·개</span>
-                  </button>
-                  {showMemoryTypeSelectPopup && (
-                    <>
-                      <div className="fixed inset-0 z-[200]" onClick={() => setShowMemoryTypeSelectPopup(false)} />
-                      <div className="absolute right-0 top-full mt-1.5 z-[201] bg-slate-900 border border-slate-700/60 rounded-xl shadow-2xl overflow-hidden min-w-[130px] animate-fadeIn">
-                        <button
-                          onClick={() => { setShowMemoryTypeSelectPopup(false); handleAcronymPromptRequest('realtime'); }}
-                          className="flex items-center gap-2 w-full px-4 py-2.5 text-xs font-black text-emerald-400 hover:bg-emerald-950/40 hover:text-emerald-300 transition-colors cursor-pointer"
-                        >
-                          <span>✦</span>
-                          <span>두문자</span>
-                        </button>
-                        <div className="h-px bg-slate-800" />
-                        <button
-                          onClick={() => { setShowMemoryTypeSelectPopup(false); handleOverviewPromptRequest(); }}
-                          className="flex items-center gap-2 w-full px-4 py-2.5 text-xs font-black text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 transition-colors cursor-pointer"
-                        >
-                          <span>✦</span>
-                          <span>개요</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-                <button
-                  onClick={toggleOrFocusCalculator}
-                  className={`px-3 py-2 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer active:scale-95 hidden md:flex items-center justify-center ${
-                    showFloatingCalculator 
-                      ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' 
-                      : 'bg-slateCustom-900 text-slate-300 hover:text-white border border-slate-800 hover:bg-slate-800/50'
-                  }`}
-                  title="공학용 계산기 플로팅 창 토글"
-                >
-                  <span>calc</span>
-                </button>
-                <button
-                  onClick={() => {
-                    if (window.confirm("AI 튜터와의 모든 대화 기록을 지우시겠습니까?")) {
-                      saveFormulaChatHistory([]);
-                    }
-                  }}
-                  className="px-3 py-2 bg-slateCustom-900 text-slate-300 hover:text-white border border-slate-800 hover:bg-slate-800/50 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center"
-                  title="AI 튜터와의 모든 대화 기록 비우기"
-                >
-                  <span>클린</span>
-                </button>
-                <button
-                  onClick={() => {
-                    savedFormulaScroll.current = formulaBodyRef.current?.scrollTop || 0;
-                    setFormulaSearchQuery('');
-                    setShowFormulaExam(false);
-                  }}
-                  className="px-4 py-2 bg-slateCustom-900 text-slate-300 hover:text-white border border-slate-800 hover:bg-slate-800/50 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer active:scale-95 flex-grow sm:flex-grow-0 text-center"
-                  title="닫기"
-                >
-                  닫기
-                </button>
-                <button
-                  onClick={() => {
-                    handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, true); // 저장 버튼: 저장만 하고 닫지는 않음
-                  }}
-                  className="px-4 py-2 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 hover:text-white border border-emerald-500/20 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer active:scale-95 flex-grow sm:flex-grow-0 text-center flex items-center justify-center gap-1.5"
-                  title="공식 변경사항 실시간 저장"
-                >
-                  <Save size={13} />
-                  저장
-                </button>
-              </div>
-            </div>
-          )}
-
-
-{/* Layout Split Container (Mobile: Hides inactive column to lock layout, PC: Side-by-Side) */}
-          <div 
-            ref={formulaSplitContainerRef}
-            className="flex-1 flex flex-row overflow-x-hidden overflow-y-hidden min-h-0 w-full scrollbar-none bg-slate-950"
-          >
-            
-            {/* Left: Formula Wrapper (Takes 50% width on Mobile Landscape, 68% on Desktop) */}
-            <div 
-              className={`shrink-0 md:shrink min-w-0 snap-start h-full relative overflow-hidden flex flex-col items-center bg-slateCustom-900/30 ${
-                isMobileLandscape
-                  ? 'w-1/2 flex-1 border-r border-slate-800/80'
-                  : isDesktop
-                  ? 'w-full md:flex-1'
-                  : `w-full ${formulaMobileTab !== 'list' ? 'hidden' : ''}`
-              }`}
-            >
-                            {/* Sub-tabs for Memorization Modal */}
-              <div className="w-full px-3 sm:px-6 md:px-5 pt-4 pb-2 bg-slateCustom-950/20 md:flex hidden gap-2 justify-start border-b border-slate-800/40 select-none">
-                <button
-                  onClick={() => setFormulaSubTab('formula')}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer flex items-center justify-center ${
-                    formulaSubTab === 'formula'
-                      ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/25 scale-[1.02] border border-rose-500/35'
-                      : 'bg-slateCustom-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80 hover:bg-slate-800/40'
-                  }`}
-                >
-                  <span>공식</span>
-                </button>
-                <button
-                  onClick={() => setFormulaSubTab('table')}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer flex items-center justify-center ${
-                    formulaSubTab === 'table'
-                      ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/25 scale-[1.02] border border-rose-500/35'
-                      : 'bg-slateCustom-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80 hover:bg-slate-800/40'
-                  }`}
-                >
-                  <span>표</span>
-                </button>
-                <button
-                  onClick={() => setFormulaSubTab('acronym')}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer flex items-center justify-center ${
-                    formulaSubTab === 'acronym'
-                      ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/25 scale-[1.02] border border-rose-500/35'
-                      : 'bg-slateCustom-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80 hover:bg-slate-800/40'
-                  }`}
-                >
-                  <span>앞글자</span>
-                </button>
-                <button
-                  onClick={() => setFormulaSubTab('overview')}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer flex items-center justify-center ${
-                    formulaSubTab === 'overview'
-                      ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/25 scale-[1.02] border border-rose-500/35'
-                      : 'bg-slateCustom-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80 hover:bg-slate-800/40'
-                  }`}
-                >
-                  <span>개요</span>
-                </button>
-                <button
-                  onClick={() => setFormulaSubTab('image')}
-                  className={`px-4 py-1.5 rounded-xl text-xs font-black transition-all duration-200 cursor-pointer flex items-center justify-center ${
-                    formulaSubTab === 'image'
-                      ? 'bg-rose-600 text-white shadow-lg shadow-rose-600/25 scale-[1.02] border border-rose-500/35'
-                      : 'bg-slateCustom-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80 hover:bg-slate-800/40'
-                  }`}
-                >
-                  <span>그림</span>
-                </button>
-              </div>
-
-              {/* Left: Formula Body (Expanded to take full wrapper width with moved scrollbar) */}
-              <div 
-                ref={formulaBodyRef} 
-                className="flex-1 w-full overflow-y-auto overflow-x-hidden p-3 sm:p-6 md:px-5 md:pr-3 scroll-smooth flex flex-col scrollbar-none-mobile custom-vertical-scrollbar"
-                onTouchStart={(e) => {
-                  if (!isDesktop && formulaBodyRef.current && formulaBodyRef.current.scrollTop === 0) {
-                    formulaTouchStartY.current = e.touches[0].clientY;
-                  }
-                }}
-                onTouchMove={(e) => {
-                  if (!isDesktop && formulaBodyRef.current && formulaBodyRef.current.scrollTop === 0 && !formulaRefreshing) {
-                    const currentY = e.touches[0].clientY;
-                    const deltaY = currentY - formulaTouchStartY.current;
-                    if (deltaY > 0) {
-                      e.preventDefault();
-                      setFormulaPull(Math.min(deltaY * 0.4, 80));
-                    }
-                  }
-                }}
-                onTouchEnd={async () => {
-                  if (!isDesktop && formulaBodyRef.current && formulaBodyRef.current.scrollTop === 0 && formulaPull > 0) {
-                    if (formulaPull >= 60) {
-                      setFormulaRefreshing(true);
-                      setFormulaPull(40);
-                      try {
-                        await loadFormulaQuestions();
-                        await loadFormulaTables();
-                        await loadFormulaAcronyms();
-                        await loadFormulaOverviews();
-                        showNotification('데이터가 성공적으로 새로고침되었습니다.', 'success');
-                      } catch (err) {
-                        console.error(err);
-                      } finally {
-                        setFormulaRefreshing(false);
-                        setFormulaPull(0);
-                      }
-                    } else {
-                      setFormulaPull(0);
-                    }
-                  }
-                }}
-              >
-              {/* Pull to Refresh Indicator */}
-              {(formulaPull > 0 || formulaRefreshing) && (
-                <div 
-                  style={{ height: `${formulaPull}px` }} 
-                  className="w-full flex items-center justify-center overflow-hidden transition-all duration-150 text-slate-400 text-xs font-semibold gap-2 bg-slateCustom-950/40 border-b border-slate-800/40 select-none flex-shrink-0"
-                >
-                  {formulaRefreshing ? (
-                    <div className="flex items-center gap-2">
-                      <RefreshCw size={14} className="animate-spin text-brand-400" />
-                      <span>새로고침 중...</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <ChevronDown size={14} className={`transition-transform duration-200 ${formulaPull >= 60 ? 'rotate-180 text-brand-400' : ''}`} />
-                      <span>{formulaPull >= 60 ? '놓아서 새로고침' : '아래로 당겨서 새로고침'}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-              {loadingFormula ? (
-                <div className="py-32 flex flex-col items-center justify-center gap-4 text-center">
-                  <div className="relative">
-                    <div className="p-6 bg-rose-950/80 text-rose-400 rounded-full animate-bounce-slow">
-                      <Sigma size={40} />
-                    </div>
-                    <div className="absolute inset-0 bg-rose-500 rounded-full animate-ping opacity-20"></div>
-                  </div>
-                  <h4 className="text-xl font-bold text-white mt-2">필수 공식 데이터를 로드하는 중...</h4>
-                </div>
-              ) : (
-                <div className="w-full pb-32">
-
-                  {formulaSubTab === 'table' ? (
-                    loadingFormulaTables ? (
-                      <div className="py-32 flex flex-col items-center justify-center gap-4 text-center animate-fade-in">
-                        <RefreshCw className="animate-spin text-rose-500" size={32} />
-                        <span className="text-sm font-bold text-white">표 데이터를 로드하는 중...</span>
-                      </div>
-                    ) : formulaTables.length === 0 ? (
-                      <div className="py-24 text-center flex flex-col items-center justify-center gap-4 text-center animate-scale-up">
-                        <div className="p-5 bg-slateCustom-950/60 border border-slate-800 text-slate-500 rounded-full flex items-center justify-center">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-slate-500"><path d="M3 3h18v18H3Z"></path><path d="M21 9H3"></path><path d="M21 15H3"></path><path d="M12 3v18"></path></svg>
-                        </div>
-                        <div>
-                          <h4 className="text-lg font-bold text-white">저장된 표가 없습니다</h4>
-                          <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto leading-relaxed">
-                            AI 튜터의 답변 중 유용한 비교표를 마크다운 표 우측 상단의 <strong>[표 내보내기]</strong> 버튼을 눌러 여기에 보관할 수 있습니다.
-                          </p>
-                        </div>
-                      </div>
-                    ) : formulaTables.filter(t => {
-                      const query = formulaSearchQuery.toLowerCase();
-                      return (t.title || '').toLowerCase().includes(query) ||
-                             (t.html || '').toLowerCase().includes(query);
-                    }).length === 0 ? (
-                      <div className="py-24 text-center flex flex-col items-center justify-center gap-4 text-center animate-scale-up">
-                        <div className="p-5 bg-slateCustom-950/60 border border-slate-800 text-slate-500 rounded-full flex items-center justify-center animate-scale-up">
-                          <Search size={32} />
-                        </div>
-                        <div>
-                          <h4 className="text-lg font-bold text-white">검색 결과가 없습니다</h4>
-                          <p className="text-xs text-slate-400 mt-1">다른 검색어로 검색하시거나 검색어를 확인해 보세요.</p>
-                        </div>
-                        <button
-                          onClick={() => setFormulaSearchQuery('')}
-                          className="px-4 py-2 bg-slateCustom-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-black rounded-xl border border-slate-800 hover:border-slate-700 transition-all cursor-pointer active:scale-95"
-                        >
-                          검색 필터 초기화
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="w-full bg-slateCustom-900 border border-slate-800 rounded-2xl divide-y divide-slate-800/80 overflow-hidden animate-fade-in">
-                        {formulaTables
-                          .filter(t => {
-                            const query = formulaSearchQuery.toLowerCase();
-                            return (t.title || '').toLowerCase().includes(query) ||
-                                   (t.html || '').toLowerCase().includes(query);
-                          })
-                          .map((t) => {
-                            const idx = formulaTables.indexOf(t);
-                            const isExpanded = !!expandedTableIds[t.id];
-                            return (
-                              <div key={t.id} className="px-2.5 py-4 sm:p-5 md:p-6 space-y-4 w-full">
-                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-                                  <div className="flex items-start gap-2.5 md:flex-1 min-w-0">
-                                    {/* T 번호 배지 */}
-                                    <span className="text-[11px] font-black bg-violet-950/80 text-violet-400 px-2.5 py-1 rounded-lg border border-violet-500/20 shrink-0 select-none">
-                                      T{idx + 1}
-                                    </span>
-
-                                    {/* Title & Editor */}
-                                    <div className="flex-grow min-w-0">
-                                      {editingTableIdx === idx ? (
-                                        <div className="flex items-center gap-2 w-full">
-                                          <input
-                                            type="text"
-                                            value={editingTableText}
-                                            onChange={(e) => setEditingTableText(e.target.value)}
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter') {
-                                                const trimmed = editingTableText.trim();
-                                                if (trimmed) {
-                                                  const updated = formulaTables.map((item, i) => i === idx ? { ...item, title: trimmed } : item);
-                                                  setFormulaTables(updated);
-                                                  handleSaveFormulaTables(updated, false);
-                                                  setEditingTableIdx(null);
-                                                  showNotification('표 제목이 저장되었습니다.', 'success');
-                                                }
-                                              } else if (e.key === 'Escape') {
-                                                setEditingTableIdx(null);
-                                              }
-                                            }}
-                                            className="bg-slateCustom-950 border border-slate-700 text-white text-[16px] font-bold rounded-lg px-2.5 py-1 focus:outline-none focus:border-rose-500 w-full max-w-[360px]"
-                                            autoFocus
-                                          />
-                                          <button
-                                            onClick={() => {
-                                              const trimmed = editingTableText.trim();
-                                              if (trimmed) {
-                                                const updated = formulaTables.map((item, i) => i === idx ? { ...item, title: trimmed } : item);
-                                                setFormulaTables(updated);
-                                                handleSaveFormulaTables(updated, false);
-                                                setEditingTableIdx(null);
-                                                showNotification('표 제목이 저장되었습니다.', 'success');
-                                              }
-                                            }}
-                                            className="px-2 py-1 bg-emerald-900/60 text-emerald-300 border border-emerald-500/30 text-xs font-bold rounded hover:bg-emerald-800/60 transition-colors shrink-0 cursor-pointer"
-                                          >
-                                            저장
-                                          </button>
-                                          <button
-                                            onClick={() => setEditingTableIdx(null)}
-                                            className="px-2 py-1 bg-slate-800 text-slate-300 border border-slate-700 text-xs font-bold rounded hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
-                                          >
-                                            취소
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
-                                          <span
-                                            onDoubleClick={() => {
-                                              setEditingTableIdx(idx);
-                                              setEditingTableText(t.title || '');
-                                            }}
-                                            className="text-[14px] md:text-[16px] font-extrabold text-white leading-snug cursor-pointer hover:text-violet-400 hover:underline transition-all whitespace-normal break-words max-w-full inline-block"
-                                          >
-                                            {t.title}
-                                          </span>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {/* Action Buttons Group */}
-                                  <div className="flex items-center gap-2 self-end md:self-auto shrink-0 select-none">
-                                    {/* 행/열 추가 버튼 (잠금 해제 상태에서만 표시, 잠금버튼 왼쪽) */}
-                                    {isExpanded && !lockedTableIds[t.id] && (
-                                      <div className="flex items-center gap-1 shrink-0">
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            e.preventDefault();
-                                            const parsed = parseHtmlTable(t.html);
-                                            handleAddRow(t.id, parsed);
-                                          }}
-                                          className="px-1.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] sm:text-[11px] font-black cursor-pointer transition-all active:scale-95 border border-emerald-500/30 shadow-sm flex items-center gap-0.5"
-                                          title="행 추가 (아래에 빈 행 1줄을 만듭니다)"
-                                        >
-                                          + 행 추가
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            e.preventDefault();
-                                            const parsed = parseHtmlTable(t.html);
-                                            handleAddColumn(t.id, parsed);
-                                          }}
-                                          className="px-1.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] sm:text-[11px] font-black cursor-pointer transition-all active:scale-95 border border-sky-500/30 shadow-sm flex items-center gap-0.5"
-                                          title="열 추가 (우측에 새 열 1개를 만듭니다)"
-                                        >
-                                          + 열 추가
-                                        </button>
-                                      </div>
-                                    )}
-
-                                    {/* 🔒 자물쇠 잠금/잠금해제 버튼 (AI 재작성 바로 왼쪽) */}
-                                    {isExpanded && (
-                                      <button
-                                        onClick={() => {
-                                          setLockedTableIds(prev => ({
-                                            ...prev,
-                                            [t.id]: !prev[t.id]
-                                          }));
-                                        }}
-                                        className={`p-1.5 rounded-lg border transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 shrink-0 ${
-                                          lockedTableIds[t.id]
-                                            ? "text-amber-400 border-amber-500/40 bg-amber-950/50 hover:bg-amber-900/60 shadow-xs"
-                                            : "text-slate-400 border-slate-700/50 bg-slate-800/40 hover:text-slate-200 hover:bg-slate-700/50"
-                                        }`}
-                                        title={lockedTableIds[t.id] ? "표 편집 잠금 상태 (클릭 시 잠금 해제)" : "표 편집 가능 상태 (클릭 시 수정 잠금)"}
-                                      >
-                                        {lockedTableIds[t.id] ? <Lock size={12} className="text-amber-400" /> : <Unlock size={12} className="text-slate-400" />}
-                                        <span>{lockedTableIds[t.id] ? "잠김" : "잠금"}</span>
-                                      </button>
-                                    )}
-
-                                    {/* 새로고침 버튼 */}
-                                    {isExpanded && (
-                                      <button
-                                        onClick={() => {
-                                          if (lockedTableIds[t.id]) {
-                                            showNotification('표가 잠겨 있어 재작성할 수 없습니다.', 'warning');
-                                            return;
-                                          }
-                                          handleRegenerateTable(t.id);
-                                        }}
-                                        disabled={tableRegeneratingIds[t.id] || lockedTableIds[t.id]}
-                                        className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 hover:border-emerald-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 disabled:pointer-events-none"
-                                        title="AI 표 내용 재작성"
-                                      >
-                                        <RefreshCw size={12} className={tableRegeneratingIds[t.id] ? "animate-spin text-emerald-400" : ""} />
-                                        <span>AI 재작성</span>
-                                      </button>
-                                    )}
-
-                                    {/* 문제출제 팝업 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        setQuizPopupItem(t);
-                                        setQuizPopupType('table');
-                                      }}
-                                      className="p-1.5 rounded-lg text-violet-300 hover:text-white hover:bg-violet-500/20 border border-violet-500/30 bg-violet-950/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 shrink-0 shadow-xs"
-                                      title="비교표 퀴즈 문제 출제 및 풀기 (채점)"
-                                    >
-                                      <HelpCircle size={12} className="text-violet-400" />
-                                      <span>문제출제</span>
-                                    </button>
-
-                                    {/* 열기/접기 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        setExpandedTableIds(prev => {
-                                          const nextVal = !prev[t.id];
-                                          return nextVal ? { [t.id]: true } : {};
-                                        });
-                                      }}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-violet-400 hover:bg-violet-500/10 hover:border-violet-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1"
-                                      title={isExpanded ? "접기" : "열기"}
-                                    >
-                                      {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                                      <span>{isExpanded ? "접기" : "열기"}</span>
-                                    </button>
-
-                                    {/* 삭제 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        if (window.confirm(`[${t.title}] 표를 필수암기 리스트에서 삭제하시겠습니까?`)) {
-                                          const updated = formulaTables.filter(x => x.id !== t.id);
-                                          setFormulaTables(updated);
-                                          handleSaveFormulaTables(updated, false);
-                                          showNotification(`[${t.title}] 표가 삭제되었습니다.`, 'info');
-                                        }
-                                      }}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-450 hover:bg-rose-500/10 hover:border-rose-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1"
-                                      title="표 삭제"
-                                    >
-                                      <Trash2 size={12} />
-                                      <span>삭제</span>
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {isExpanded && (
-                                  <div className="table-quiz-container overflow-x-auto rounded-xl border border-white/20 bg-slate-950/40 p-0 select-text animate-fade-in relative min-h-[150px]">
-
-                                    {(() => {
-                                      const parsed = parseHtmlTable(t.html);
-                                      return (
-                                        <table className="table-quiz-table w-full table-auto text-center border-collapse text-[14px] md:text-[16px] min-w-full">
-                                          <thead>
-                                            <tr className="bg-slate-900/80 text-slate-355 border-b border-white/20">
-                                              {parsed.headers.map((h, hIdx) => {
-                                                const isEditing = activeEditCell && activeEditCell.tableId === t.id && activeEditCell.type === 'header' && activeEditCell.colIdx === hIdx;
-                                                return (
-                                                  <th 
-                                                    key={hIdx} 
-                                                    className={`relative p-1.5 border-r border-white/20 last:border-r-0 align-middle ${lockedTableIds[t.id] ? 'cursor-text' : 'cursor-pointer'} min-w-[90px] ${(hIdx > 0 && (!h || !h.trim())) ? 'bg-white/[0.05]' : ''}`}
-                                                    onClick={() => {
-                                                      if (lockedTableIds[t.id]) return;
-                                                      if (!isEditing) {
-                                                        setActiveEditCell({ tableId: t.id, type: 'header', colIdx: hIdx });
-                                                        setEditingCellValue(h);
-                                                      }
-                                                    }}
-                                                  >
-                                                    {lockedTableIds[t.id] && (
-                                                      <div 
-                                                        className="markdown-table-resize-handle" 
-                                                        title="더블클릭: 자동 너비 맞춤(1열은 등간격 배분) / 드래그: 너비 조절"
-                                                        onDoubleClick={(e) => {
-                                                          if(window.__handleTableColumnDoubleClick) { 
-                                                            window.__handleTableColumnDoubleClick(e, e.currentTarget, hIdx);
-                                                          }
-                                                        }}
-                                                        onMouseDown={(e) => {
-                                                          if(window.__startMarkdownTableResize) { 
-                                                            window.__startMarkdownTableResize(e, e.currentTarget, hIdx, false);
-                                                          }
-                                                        }}
-                                                        onTouchStart={(e) => {
-                                                          if(window.__startMarkdownTableResize) { 
-                                                            window.__startMarkdownTableResize(e, e.currentTarget, hIdx, true);
-                                                          }
-                                                        }}
-                                                      ></div>
-                                                    )}
-                                                    {isEditing ? (
-                                                      <textarea
-                                                        value={editingCellValue}
-                                                        onChange={(e) => {
-                                                          setEditingCellValue(e.target.value);
-                                                          e.target.style.height = 'auto';
-                                                          e.target.style.height = `${e.target.scrollHeight}px`;
-                                                        }}
-                                                        onBlur={() => {
-                                                          const updatedHeaders = parsed.headers.map((hdr, idx) => idx === hIdx ? editingCellValue : hdr);
-                                                          const newHtml = rebuildTableHtml(updatedHeaders, parsed.rows);
-                                                          const updatedTables = formulaTables.map(item => item.id === t.id ? { ...item, html: newHtml } : item);
-                                                          setFormulaTables(updatedTables);
-                                                          handleSaveFormulaTables(updatedTables, false);
-                                                          setActiveEditCell(null);
-                                                        }}
-                                                        onKeyDown={(e) => {
-                                                          if (e.key === 'Enter' && !e.shiftKey) {
-                                                            e.preventDefault();
-                                                            const updatedHeaders = parsed.headers.map((hdr, idx) => idx === hIdx ? editingCellValue : hdr);
-                                                            const newHtml = rebuildTableHtml(updatedHeaders, parsed.rows);
-                                                            const updatedTables = formulaTables.map(item => item.id === t.id ? { ...item, html: newHtml } : item);
-                                                            setFormulaTables(updatedTables);
-                                                            handleSaveFormulaTables(updatedTables, false);
-                                                            setActiveEditCell(null);
-                                                          }
-                                                        }}
-                                                        className="w-full text-center bg-transparent border-0 border-none outline-none focus:outline-none focus:ring-0 text-slate-200 font-black p-0 text-[14px] md:text-[16px] resize-none block align-middle overflow-hidden"
-                                                        rows={1}
-                                                        ref={(el) => {
-                                                          if (el) {
-                                                            if (!el.dataset.focused) {
-                                                              el.dataset.focused = 'true';
-                                                              el.focus();
-                                                              const len = el.value.length;
-                                                              el.setSelectionRange(len, len);
-                                                            }
-                                                            el.style.height = 'auto';
-                                                            el.style.height = `${el.scrollHeight}px`;
-                                                          }
-                                                        }}
-                                                      />
-                                                    ) : (
-                                                      <div className="inline-flex items-center justify-center gap-1.5 flex-wrap">
-                                                         <span className="text-[14px] md:text-[16px] text-slate-200 font-black select-text">
-                                                           <LatexRenderer text={h} katexLoaded={katexLoaded} className="inline" />
-                                                         </span>
-                                                         <div className="flex items-center gap-1 select-none shrink-0" onClick={(e) => e.stopPropagation()}>
-                                                           {hIdx > 1 && (
-                                                             <button 
-                                                               onClick={(e) => { e.stopPropagation(); handleMoveColumn(t.id, hIdx, 'left'); }} 
-                                                               className="p-0.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white border-none bg-transparent cursor-pointer flex items-center justify-center"
-                                                               title="왼쪽으로 이동"
-                                                             >
-                                                               <ChevronLeft size={11} />
-                                                             </button>
-                                                           )}
-                                                           {hIdx < parsed.headers.length - 1 && (
-                                                             <button 
-                                                               onClick={(e) => { e.stopPropagation(); handleMoveColumn(t.id, hIdx, 'right'); }} 
-                                                               className="p-0.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white border-none bg-transparent cursor-pointer flex items-center justify-center"
-                                                               title="오른쪽으로 이동"
-                                                             >
-                                                               <ChevronRight size={11} />
-                                                             </button>
-                                                           )}
-                                                           {hIdx > 0 && (
-                                                             <button 
-                                                               onClick={(e) => { 
-                                                                 e.stopPropagation(); 
-                                                                 if (window.confirm('이 열을 삭제하시겠습니까?')) {
-                                                                   handleDeleteColumn(t.id, hIdx);
-                                                                 }
-                                                                }} 
-                                                               className="p-0.5 rounded hover:bg-rose-500/10 text-rose-450 hover:text-rose-350 border-none bg-transparent cursor-pointer flex items-center justify-center"
-                                                               title="열 삭제"
-                                                             >
-                                                               <Trash2 size={11} />
-                                                             </button>
-                                                           )}
-                                                         </div>
-                                                       </div>
-                                                    )}
-                                                  </th>
-                                                );
-                                              })}
-                                              <th className="p-2 md:p-2.5 font-black text-rose-400 w-24 select-none align-middle">
-                                                <span>삭제</span>
-                                              </th>
-                                            </tr>
-                                          </thead>
-                                          <tbody>
-                                            {parsed.rows.map((row, rIdx) => (
-                                              <tr key={rIdx} className="border-b border-white/20 last:border-b-0 hover:bg-slate-900/10 transition-colors">
-                                                {row.map((cell, cIdx) => {
-                                                  const isEditing = activeEditCell && activeEditCell.tableId === t.id && activeEditCell.type === 'cell' && activeEditCell.rIdx === rIdx && activeEditCell.colIdx === cIdx;
-                                                  return (
-                                                    <td 
-                                                      key={cIdx} 
-                                                      className={`p-1 border-r border-white/20 last:border-r-0 align-middle cursor-pointer min-w-[100px] ${(!cell || !cell.trim()) ? 'bg-white/[0.05]' : ''}`}
-                                                      onClick={() => {
-                                                         if (lockedTableIds[t.id]) return;
-                                                         if (!isEditing) {
-                                                           setActiveEditCell({ tableId: t.id, type: 'cell', rIdx, colIdx: cIdx });
-                                                          setEditingCellValue(cell);
-                                                        }
-                                                      }}
-                                                    >
-                                                      {isEditing ? (
-                                                        <textarea
-                                                          value={editingCellValue}
-                                                          onChange={(e) => {
-                                                            setEditingCellValue(e.target.value);
-                                                            e.target.style.height = 'auto';
-                                                            e.target.style.height = `${e.target.scrollHeight}px`;
-                                                          }}
-                                                          onBlur={() => {
-                                                            const updatedRows = parsed.rows.map((rowVal, rIdx2) => 
-                                                              rIdx2 === rIdx 
-                                                                ? rowVal.map((cellVal, cIdx2) => cIdx2 === cIdx ? editingCellValue : cellVal)
-                                                                : rowVal
-                                                            );
-                                                            const newHtml = rebuildTableHtml(parsed.headers, updatedRows);
-                                                            const updatedTables = formulaTables.map(item => item.id === t.id ? { ...item, html: newHtml } : item);
-                                                            setFormulaTables(updatedTables);
-                                                            handleSaveFormulaTables(updatedTables, false);
-                                                            setActiveEditCell(null);
-                                                          }}
-                                                          onKeyDown={(e) => {
-                                                            if (e.key === 'Enter' && !e.shiftKey) {
-                                                              e.preventDefault();
-                                                              const updatedRows = parsed.rows.map((rowVal, rIdx2) => 
-                                                                rIdx2 === rIdx 
-                                                                  ? rowVal.map((cellVal, cIdx2) => cIdx2 === cIdx ? editingCellValue : cellVal)
-                                                                  : rowVal
-                                                              );
-                                                              const newHtml = rebuildTableHtml(parsed.headers, updatedRows);
-                                                              const updatedTables = formulaTables.map(item => item.id === t.id ? { ...item, html: newHtml } : item);
-                                                              setFormulaTables(updatedTables);
-                                                              handleSaveFormulaTables(updatedTables, false);
-                                                              setActiveEditCell(null);
-                                                            }
-                                                          }}
-                                                          className="w-full text-center bg-transparent border-0 border-none outline-none focus:outline-none focus:ring-0 text-slate-200 font-semibold p-0 text-[14px] md:text-[16px] resize-none block align-middle overflow-hidden"
-                                                          rows={1}
-                                                          ref={(el) => {
-                                                            if (el) {
-                                                              if (!el.dataset.focused) {
-                                                                el.dataset.focused = 'true';
-                                                                el.focus();
-                                                                const len = el.value.length;
-                                                                el.setSelectionRange(len, len);
-                                                              }
-                                                              el.style.height = 'auto';
-                                                              el.style.height = `${el.scrollHeight}px`;
-                                                            }
-                                                          }}
-                                                        />
-                                                      ) : (
-                                                        <div className="w-full text-center p-1 text-[14px] md:text-[16px] text-slate-200 font-semibold select-text">
-                                                          <LatexRenderer text={cell} katexLoaded={katexLoaded} className="inline" />
-                                                        </div>
-                                                      )}
-                                                    </td>
-                                                  );
-                                                })}
-                                                <td className="p-2 md:p-2.5 text-center align-middle w-24 select-none">
-                                                  <div className="flex items-center justify-center gap-1 mx-auto">
-                                                    <button
-                                                      onClick={() => handleMoveRow(t.id, rIdx, 'up')}
-                                                      disabled={rIdx === 0}
-                                                      className="p-1 rounded bg-slate-850 hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer disabled:opacity-30 disabled:pointer-events-none transition-all border border-slate-700/50 flex items-center justify-center"
-                                                      title="위로 이동"
-                                                    >
-                                                      <ArrowUp size={11} />
-                                                    </button>
-                                                    <button
-                                                      onClick={() => handleMoveRow(t.id, rIdx, 'down')}
-                                                      disabled={rIdx === parsed.rows.length - 1}
-                                                      className="p-1 rounded bg-slate-850 hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer disabled:opacity-30 disabled:pointer-events-none transition-all border border-slate-700/50 flex items-center justify-center"
-                                                      title="아래로 이동"
-                                                    >
-                                                      <ArrowDown size={11} />
-                                                    </button>
-                                                    <button
-                                                      onClick={() => {
-                                                        if (window.confirm('이 행을 삭제하시겠습니까?')) {
-                                                          const updatedRows = parsed.rows.filter((_, idx) => idx !== rIdx);
-                                                          const newHtml = rebuildTableHtml(parsed.headers, updatedRows);
-                                                          const updatedTables = formulaTables.map(item => item.id === t.id ? { ...item, html: newHtml } : item);
-                                                          setFormulaTables(updatedTables);
-                                                          handleSaveFormulaTables(updatedTables, false);
-                                                          showNotification('행이 삭제되었습니다.', 'info');
-                                                        }
-                                                      }}
-                                                      className="p-1 rounded bg-slate-850 hover:bg-rose-950/75 text-slate-400 hover:text-rose-455 cursor-pointer transition-all border border-slate-700/50 hover:border-rose-500/20 flex items-center justify-center"
-                                                      title="행 삭제"
-                                                    >
-                                                      <Trash2 size={11} />
-                                                    </button>
-                                                  </div>
-                                                </td>
-                                              </tr>
-                                            ))}
-                                          </tbody>
-                                        </table>
-                                      );
-                                    })()}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                      </div>
-                    )
-                  ) : formulaSubTab === 'acronym' ? (
-                    loadingFormulaAcronyms ? (
-                      <div className="py-32 flex flex-col items-center justify-center gap-4 text-center animate-fade-in">
-                        <RefreshCw className="animate-spin text-rose-500" size={32} />
-                        <span className="text-sm font-bold text-white">앞글자 데이터를 로드하는 중...</span>
-                      </div>
-                    ) : formulaAcronyms.length === 0 ? (
-                      <div className="py-24 text-center flex flex-col items-center justify-center gap-4 text-center animate-scale-up">
-                        <div className="p-5 bg-slateCustom-950/60 border border-slate-800 text-slate-500 rounded-full flex items-center justify-center">
-                          <Type size={32} className="text-slate-500" />
-                        </div>
-                        <div>
-                          <h4 className="text-lg font-bold text-white">저장된 앞글자 암기법이 없습니다</h4>
-                          <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto leading-relaxed">
-                            중요한 핵심 개념을 앞글자(두문자) 키워드를 사용해 쉽게 암기할 수 있는 공간입니다.
-                          </p>
-                        </div>
-                      </div>
-                    ) : formulaAcronyms.filter(ac => {
-                      return (ac.title || '').toLowerCase().includes(formulaSearchQuery.toLowerCase()) || 
-                             (ac.content || '').toLowerCase().includes(formulaSearchQuery.toLowerCase());
-                    }).length === 0 ? (
-                      <div className="py-24 text-center flex flex-col items-center justify-center gap-4 text-center animate-scale-up">
-                        <div className="p-5 bg-slateCustom-950/60 border border-slate-800 text-slate-500 rounded-full flex items-center justify-center animate-scale-up">
-                          <Search size={32} />
-                        </div>
-                        <div>
-                          <h4 className="text-lg font-bold text-white">검색 결과가 없습니다</h4>
-                          <p className="text-xs text-slate-400 mt-1">다른 검색어로 검색하시거나 검색어를 확인해 보세요.</p>
-                        </div>
-                        <button
-                          onClick={() => setFormulaSearchQuery('')}
-                          className="px-4 py-2 bg-slateCustom-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-black rounded-xl border border-slate-800 hover:border-slate-700 transition-all cursor-pointer active:scale-95"
-                        >
-                          검색 필터 초기화
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="w-full bg-slateCustom-900 border border-slate-800 rounded-2xl divide-y divide-slate-800/80 overflow-hidden animate-fade-in">
-                        {formulaAcronyms
-                          .filter(ac => {
-                            return (ac.title || '').toLowerCase().includes(formulaSearchQuery.toLowerCase()) || 
-                                   (ac.content || '').toLowerCase().includes(formulaSearchQuery.toLowerCase());
-                          })
-                          .map((ac, idx) => {
-                            if (ac.isLoading && !ac.content) {
-                              return (
-                                <div key={ac.id || idx} className="bg-slateCustom-900 border border-slate-800 rounded-2xl p-5 md:p-6 space-y-4 animate-pulse select-none w-full">
-                                  <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-                                    <span className="text-[11px] font-black bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded border border-emerald-500/20 shrink-0">
-                                      AI
-                                    </span>
-                                    <h4 className="text-sm font-black text-white flex items-center gap-2">
-                                      [{ac.title}] 앞글자 암기법을 생성하는 중...
-                                    </h4>
-                                  </div>
-                                  <div className="flex flex-col items-center justify-center py-6 gap-3">
-                                    <RefreshCw className="animate-spin text-emerald-400" size={24} />
-                                    <p className="text-[11px] text-slate-400 text-center">
-                                      AI 튜터가 최적의 앞글자 단어 조합과 마크다운 비교표를 구성하고 있습니다. 잠시만 기다려 주세요.
-                                    </p>
-                                  </div>
-                                </div>
-                              );
-                            }
-                            const isExpanded = !!expandedAcronymIds[ac.id];
-                            const isEditing = editingAcronymId === ac.id;
-                            return (
-                              <div key={ac.id || idx} className="bg-slateCustom-900 border border-slate-800 rounded-2xl p-5 md:p-6 space-y-4 relative overflow-hidden">
-
-                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-                                  <div className="flex items-start gap-2.5 md:flex-1 min-w-0">
-                                    <span className="text-[11px] font-black bg-emerald-950/80 text-emerald-400 px-2.5 py-1 rounded-lg border border-emerald-500/20 shrink-0 select-none">
-                                      A{idx + 1}
-                                    </span>
-                                    <div className="flex-1 min-w-0">
-                                      {isEditing ? (
-                                        <div className="flex items-center gap-2 w-full">
-                                          <input
-                                            type="text"
-                                            value={editingAcronymText}
-                                            onChange={(e) => setEditingAcronymText(e.target.value)}
-                                            className="flex-1 bg-slate-950 border border-slate-700 text-white rounded px-2 py-1 text-sm font-bold focus:outline-none focus:border-violet-500"
-                                            autoFocus
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter') {
-                                                const updated = formulaAcronyms.map(item => item.id === ac.id ? { ...item, title: editingAcronymText } : item);
-                                                setFormulaAcronyms(updated);
-                                                handleSaveFormulaAcronyms(updated, false);
-                                                setEditingAcronymId(null);
-                                              } else if (e.key === 'Escape') {
-                                                setEditingAcronymId(null);
-                                              }
-                                            }}
-                                          />
-                                          <button
-                                            onClick={() => {
-                                              const updated = formulaAcronyms.map(item => item.id === ac.id ? { ...item, title: editingAcronymText } : item);
-                                              setFormulaAcronyms(updated);
-                                              handleSaveFormulaAcronyms(updated, false);
-                                              setEditingAcronymId(null);
-                                            }}
-                                            className="px-2 py-1 bg-emerald-600 text-white text-xs font-bold rounded hover:bg-emerald-500 transition-colors shrink-0 cursor-pointer"
-                                          >
-                                            저장
-                                          </button>
-                                          <button
-                                            onClick={() => setEditingAcronymId(null)}
-                                            className="px-2 py-1 bg-slate-800 text-slate-300 border border-slate-700 text-xs font-bold rounded hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
-                                          >
-                                            취소
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
-                                          <span
-                                            onClick={() => {
-                                              setEditingAcronymId(ac.id);
-                                              setEditingAcronymText(ac.title || '');
-                                            }}
-                                            className="text-[14px] md:text-[16px] font-extrabold text-white leading-snug cursor-pointer hover:text-emerald-400 hover:underline transition-all whitespace-normal break-words max-w-full inline-block"
-                                            title="클릭하여 제목 수정"
-                                          >
-                                            {ac.title}
-                                          </span>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {/* Action Buttons Group */}
-                                  <div className="flex items-center gap-2 self-end md:self-auto shrink-0 select-none">
-                                    {/* 🔒 자물쇠 잠금/잠금해제 버튼 (완전변경 바로 왼쪽) */}
-                                    <button
-                                      onClick={() => {
-                                        setLockedAcronymIds(prev => ({
-                                          ...prev,
-                                          [ac.id]: !prev[ac.id]
-                                        }));
-                                      }}
-                                      className={`p-1.5 rounded-lg border transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 shrink-0 ${
-                                        lockedAcronymIds[ac.id]
-                                          ? "text-amber-400 border-amber-500/40 bg-amber-950/50 hover:bg-amber-900/60 shadow-xs"
-                                          : "text-slate-400 border-slate-700/50 bg-slate-800/40 hover:text-slate-200 hover:bg-slate-700/50"
-                                      }`}
-                                      title={lockedAcronymIds[ac.id] ? "두문자 편집 잠금 상태 (클릭 시 잠금 해제)" : "두문자 편집 가능 상태 (클릭 시 수정 잠금)"}
-                                    >
-                                      {lockedAcronymIds[ac.id] ? <Lock size={12} className="text-amber-400" /> : <Unlock size={12} className="text-slate-400" />}
-                                      <span>{lockedAcronymIds[ac.id] ? "잠김" : "잠금"}</span>
-                                    </button>
-
-                                    {/* 완전변경 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        if (lockedAcronymIds[ac.id]) {
-                                          showNotification('두문자가 잠겨 있어 완전변경할 수 없습니다.', 'warning');
-                                          return;
-                                        }
-                                        handleRegenerateAcronym(ac.id);
-                                      }}
-                                      disabled={ac.isLoading || ac.isOptimizing || lockedAcronymIds[ac.id]}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-amber-500/10 hover:border-amber-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
-                                      title="현재 생성된 데이터를 소거하고 AI가 완전 새로 생성합니다"
-                                    >
-                                      <RotateCcw size={12} className={ac.isLoading ? "animate-spin text-amber-400" : ""} />
-                                      <span>완전변경</span>
-                                    </button>
-
-                                    {/* 새로고침(재조합) 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        if (lockedAcronymIds[ac.id]) {
-                                          showNotification('두문자가 잠겨 있어 재조합할 수 없습니다.', 'warning');
-                                          return;
-                                        }
-                                        handleOptimizeAcronym(ac.id);
-                                      }}
-                                      disabled={ac.isOptimizing || lockedAcronymIds[ac.id]}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-400 hover:bg-cyan-500/10 hover:border-cyan-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
-                                      title="외우기 쉬운 최적의 조합으로 재구성"
-                                    >
-                                      <RefreshCw size={12} className={ac.isOptimizing ? "animate-spin text-cyan-400" : ""} />
-                                      <span>재조합</span>
-                                    </button>
-
-                                    {/* 문제출제 팝업 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        setQuizPopupItem(ac);
-                                        setQuizPopupType('acronym');
-                                      }}
-                                      className="p-1.5 rounded-lg text-cyan-300 hover:text-white hover:bg-cyan-500/20 border border-cyan-500/30 bg-cyan-950/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 shrink-0 shadow-xs"
-                                      title="두문자 퀴즈 문제 출제 및 풀기 (채점)"
-                                    >
-                                      <HelpCircle size={12} className="text-cyan-400" />
-                                      <span>문제출제</span>
-                                    </button>
-
-                                    {/* 열기/접기 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        setExpandedAcronymIds(prev => {
-                                          const nextVal = !prev[ac.id];
-                                          return nextVal ? { [ac.id]: true } : {};
-                                        });
-                                      }}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 hover:border-emerald-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1"
-                                      title={isExpanded ? "접기" : "열기"}
-                                    >
-                                      {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                                      <span>{isExpanded ? "접기" : "열기"}</span>
-                                    </button>
-
-                                    {/* 삭제 버튼 */}
-                                    <button
-                                      onClick={() => handleDeleteAcronymCard(ac.id, ac.title)}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-450 hover:bg-rose-500/10 hover:border-rose-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1"
-                                      title="앞글자 삭제"
-                                    >
-                                      <Trash2 size={12} />
-                                      <span>삭제</span>
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {isExpanded && (() => {
-                                  const rows = getAcronymRows(ac.content);
-                                  if (rows.length === 0) {
-                                    return (
-                                      <div className="text-slate-350 text-sm leading-relaxed whitespace-pre-wrap select-text border border-slate-800 bg-slate-950/40 p-4 rounded-xl animate-fade-in">
-                                        {ac.content}
-                                      </div>
-                                    );
-                                  }
-                                  const acronymHeaderMatch = ac.content.match(/^두문자:\s*([^\n]+)/m);
-                                  const acronymHeaderText = acronymHeaderMatch ? acronymHeaderMatch[1].trim() : rows.map(r => r.acronym).join('');
-                                  const sentenceMatch = ac.content.match(/^연상문장:\s*([^\n]+)/m);
-                                  const sentenceText = sentenceMatch ? sentenceMatch[1] : '';
-
-                                  return (
-                                    <div className="space-y-3 animate-fade-in">
-                                      <div className="flex flex-col md:flex-row md:items-center gap-2.5 w-full">
-                                        <div className="text-xs font-black text-emerald-400 bg-emerald-950/40 px-3 py-1.5 rounded-lg border border-emerald-500/20 shrink-0">
-                                          두문자 조합: {acronymHeaderText}
-                                        </div>
-                                        <div className="flex-1 flex items-center gap-2 bg-slate-950/45 border border-slate-800/80 rounded-xl px-3 py-1.5 focus-within:border-emerald-500/40 transition-all">
-                                          <span className="text-[11px] font-black text-emerald-400 shrink-0 select-none">💡 연상문장:</span>
-                                          <input
-                                            type="text"
-                                            value={sentenceText}
-                                            onChange={(e) => handleUpdateAcronymSentence(ac.id, e.target.value)}
-                                            placeholder="예: 동해를 '차단'하기 위해 '배치'했다"
-                                            readOnly={lockedAcronymIds[ac.id]}
-                                            disabled={lockedAcronymIds[ac.id]}
-                                            className="w-full bg-transparent border-0 text-[11px] text-slate-200 focus:outline-none p-0"
-                                          />
-                                        </div>
-                                        {/* 추가 키워드 입력창 */}
-                                        <div className="flex items-center gap-1.5 shrink-0 bg-slate-950/45 border border-slate-800/80 rounded-xl px-3 py-1.5 focus-within:border-emerald-500/40 transition-all w-full md:w-56">
-                                          <span 
-                                            onClick={() => {
-                                            if (lockedAcronymIds[ac.id]) return;
-                                            handleRecommendKeywordClick(ac);
-                                          }}
-                                            className="text-[11px] font-black text-emerald-400 shrink-0 select-none cursor-pointer hover:text-emerald-300 active:scale-95 transition-all"
-                                            title="클릭하여 추천 키워드 입력 (다시 누르면 다음 단어)"
-                                          >
-                                            ➕ 키워드 추가:
-                                          </span>
-                                          <input
-                                            type="text"
-                                            placeholder="키워드 입력 후 Enter"
-                                            value={acronymKeywordInputs[ac.id] || ''}
-                                            onChange={(e) => setAcronymKeywordInputs(prev => ({ ...prev, [ac.id]: e.target.value }))}
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter' && e.target.value.trim()) {
-                                                handleAddAcronymKeyword(ac.id, e.target.value.trim(), ac.title, ac.content);
-                                                setAcronymKeywordInputs(prev => ({ ...prev, [ac.id]: '' }));
-                                              }
-                                            }}
-                                            className="w-full bg-transparent border-0 text-[11px] text-slate-200 focus:outline-none p-0 font-bold"
-                                          />
-                                        </div>
-                                      </div>
-                                      <div className="overflow-x-auto w-full border border-slate-800 bg-slate-950/40 rounded-xl">
-                                        <table className="w-full text-left border-collapse text-[14px] select-text table-fixed min-w-[548px]">
-                                          <colgroup>
-                                            <col style={{ width: '48px' }} />
-                                            <col style={{ width: '380px' }} />
-                                            <col style={{ width: '120px' }} />
-                                          </colgroup>
-                                          <thead>
-                                            <tr className="border-b border-slate-800/80 bg-slateCustom-950/60">
-                                              <th className="p-2 md:p-2.5 font-black text-slate-200 text-center select-none border-r border-slate-800/80">두</th>
-                                              <th className="p-2 md:p-2.5 font-black text-slate-200 select-none border-r border-slate-800/80">내용 (암기단어 : 설명)</th>
-                                              <th className="p-2 md:p-2.5 font-black text-slate-200 text-center select-none">
-                                                <div className="flex items-center justify-center gap-2">
-                                                  <button
-                                                    onClick={() => handleAddAcronymRow(ac.id)}
-                                                    className="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] font-black cursor-pointer transition-all active:scale-95 border border-emerald-500/20"
-                                                    title="새 암기 행 추가"
-                                                  >
-                                                    + 행추가
-                                                  </button>
-                                                  <span>순서 변경</span>
-                                                </div>
-                                              </th>
-                                            </tr>
-                                          </thead>
-                                          <tbody>
-                                            {rows.map((row, rIdx) => {
-                                              const combinedValue = row.word && row.description 
-                                                ? `${row.word} : ${row.description}` 
-                                                : (row.word || row.description || '');
-                                              return (
-                                                <tr key={rIdx} className="border-b border-slate-800/80 hover:bg-slate-900/10 transition-colors">
-                                                  <td className="p-1 md:p-1.5 text-center border-r border-slate-800/60 align-middle">
-                                                    <input
-                                                      type="text"
-                                                      value={row.acronym}
-                                                      onChange={(e) => handleUpdateAcronymRowCell(ac.id, rIdx, 'acronym', e.target.value)}
-                                                      className="w-full text-center bg-transparent border-0 text-emerald-400 font-extrabold focus:outline-none focus:ring-0 p-1 text-[14px]"
-                                                    />
-                                                  </td>
-                                                  <td 
-                                                    className="p-1 md:p-1.5 border-r border-slate-800/60 align-middle cursor-pointer min-h-[38px]"
-                                                    onClick={() => {
-                                                      if (lockedAcronymIds[ac.id]) return;
-                                                      const isEditingCombined = activeEditAcronymCell && activeEditAcronymCell.acronymId === ac.id && activeEditAcronymCell.rIdx === rIdx && activeEditAcronymCell.type === 'combined';
-                                                      if (!isEditingCombined) {
-                                                        setActiveEditAcronymCell({ acronymId: ac.id, rIdx, type: 'combined' });
-                                                        setEditingAcronymValue(combinedValue);
-                                                      }
-                                                    }}
-                                                  >
-                                                    {(() => {
-                                                      const isEditingCombined = activeEditAcronymCell && activeEditAcronymCell.acronymId === ac.id && activeEditAcronymCell.rIdx === rIdx && activeEditAcronymCell.type === 'combined';
-                                                      return isEditingCombined ? (
-                                                        <textarea
-                                                          value={editingAcronymValue}
-                                                          onChange={(e) => {
-                                                            setEditingAcronymValue(e.target.value);
-                                                            e.target.style.height = 'auto';
-                                                            e.target.style.height = `${e.target.scrollHeight}px`;
-                                                          }}
-                                                          onBlur={() => {
-                                                            handleUpdateAcronymRowCell(ac.id, rIdx, 'combined', editingAcronymValue);
-                                                            setActiveEditAcronymCell(null);
-                                                          }}
-                                                          onKeyDown={(e) => {
-                                                            e.stopPropagation();
-                                                            if (e.key === 'Escape') {
-                                                              setActiveEditAcronymCell(null);
-                                                            }
-                                                          }}
-                                                          ref={(el) => {
-                                                            if (el) {
-                                                              el.focus();
-                                                              el.style.height = 'auto';
-                                                              el.style.height = `${el.scrollHeight}px`;
-                                                            }
-                                                          }}
-                                                          rows={1}
-                                                          className="w-full bg-slateCustom-950 border border-slate-700 focus:outline-none focus:ring-0 text-slate-200 font-medium text-[14px] md:text-[16px] resize-none overflow-hidden block py-1.5 px-2 rounded-lg"
-                                                          placeholder="암기단어 : 설명"
-                                                        />
-                                                      ) : (
-                                                        <div className="w-full py-1.5 px-2 text-slate-200 font-medium text-[14px] md:text-[16px] text-left hover:bg-slate-800/40 rounded transition-colors">
-                                                          {combinedValue ? (
-                                                            <LatexRenderer text={combinedValue} katexLoaded={katexLoaded} isMarkdown={true} />
-                                                          ) : (
-                                                            <span className="text-slate-500 italic">암기단어 : 설명</span>
-                                                          )}
-                                                        </div>
-                                                      );
-                                                    })()}
-                                                  </td>
-                                                  <td className="p-2 md:p-2.5 text-center select-none align-middle">
-                                                    <div className="flex items-center justify-center gap-1">
-                                                      <button
-                                                        onClick={() => handleMoveAcronymRow(ac.id, rIdx, 'up')}
-                                                        disabled={rIdx === 0}
-                                                        className="p-1 rounded bg-slate-800/60 hover:bg-slate-700/80 text-slate-300 hover:text-emerald-400 disabled:opacity-20 disabled:hover:text-slate-300 disabled:cursor-not-allowed cursor-pointer transition-all border border-slate-700/50"
-                                                        title="위로 이동"
-                                                      >
-                                                        ▲
-                                                      </button>
-                                                      <button
-                                                        onClick={() => handleMoveAcronymRow(ac.id, rIdx, 'down')}
-                                                        disabled={rIdx === rows.length - 1}
-                                                        className="p-1 rounded bg-slate-800/60 hover:bg-slate-700/80 text-slate-300 hover:text-emerald-400 disabled:opacity-20 disabled:hover:text-slate-300 disabled:cursor-not-allowed cursor-pointer transition-all border border-slate-700/50"
-                                                        title="아래로 이동"
-                                                      >
-                                                        ▼
-                                                      </button>
-                                                      <button
-                                                        onClick={() => handleDeleteAcronymRow(ac.id, rIdx)}
-                                                        className="p-1 rounded bg-slate-800/60 hover:bg-rose-950/75 text-slate-400 hover:text-rose-450 cursor-pointer transition-all border border-slate-700/50 hover:border-rose-500/20"
-                                                        title="행 삭제"
-                                                      >
-                                                        <Trash2 size={11} />
-                                                      </button>
-                                                    </div>
-                                                  </td>
-                                                </tr>
-                                              );
-                                            })}
-                                          </tbody>
-                                        </table>
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-                            );
-                          })}
-                      </div>
-                    )
-                  ) : formulaSubTab === 'overview' ? (
-                    <div className="w-full space-y-6 animate-fade-in pb-20 select-text">
-                      {/* Overview Header Card */}
-                      <div className="hidden bg-slateCustom-900/60 border border-slate-800 rounded-2xl p-5 md:p-6 space-y-4">
-                        <div className="border-b border-slate-800/80 pb-3">
-                          <h2 className="text-base md:text-lg font-black text-white">필수공식 학습 개요</h2>
-                          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                            시험 합격을 위해 반드시 완벽히 숙지하고 있어야 하는 전공 필수 공식, 핵심 비교 표, 그리고 연상 두문자(앞글자) 자료를 제공합니다.
-                          </p>
-                        </div>
-
-                        {/* Status Grid */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <div 
-                            className="bg-slate-950/45 border border-slate-850 p-4 rounded-xl flex items-center justify-between hover:border-rose-500/30 hover:bg-slate-950/70 transition-all cursor-pointer group" 
-                            onClick={() => setFormulaSubTab('formula')}
-                          >
-                            <div>
-                              <span className="text-[11px] font-bold text-slate-400 group-hover:text-rose-400 transition-colors">총 필수 공식</span>
-                              <h3 className="text-lg font-black text-rose-450 mt-0.5">{formulaQuestions.length}개</h3>
-                            </div>
-                            <span className="text-xl font-black text-rose-400">Σ</span>
-                          </div>
-
-                          <div 
-                            className="bg-slate-950/45 border border-slate-850 p-4 rounded-xl flex items-center justify-between hover:border-violet-500/30 hover:bg-slate-950/70 transition-all cursor-pointer group" 
-                            onClick={() => setFormulaSubTab('table')}
-                          >
-                            <div>
-                              <span className="text-[11px] font-bold text-slate-400 group-hover:text-violet-400 transition-colors">학습용 비교 표</span>
-                              <h3 className="text-lg font-black text-violet-455 mt-0.5">{formulaTables.length}개</h3>
-                            </div>
-                            <span className="text-xl font-black text-violet-400">田</span>
-                          </div>
-
-                          <div 
-                            className="bg-slate-950/45 border border-slate-850 p-4 rounded-xl flex items-center justify-between hover:border-emerald-500/30 hover:bg-slate-950/70 transition-all cursor-pointer group" 
-                            onClick={() => setFormulaSubTab('acronym')}
-                          >
-                            <div>
-                              <span className="text-[11px] font-bold text-slate-400 group-hover:text-emerald-400 transition-colors">두문자 암기법</span>
-                              <h3 className="text-lg font-black text-emerald-405 mt-0.5">{formulaAcronyms.length}개</h3>
-                            </div>
-                            <span className="text-xl font-black text-emerald-400">A</span>
-                          </div>
-                        </div>
-
-                        {/* Action Description */}
-                        <div className="bg-rose-950/15 border border-rose-500/10 rounded-xl p-4 text-xs leading-relaxed text-slate-350">
-                          <p className="font-bold text-rose-400 mb-1">💡 효과적인 학습 팁:</p>
-                          <ul className="list-disc pl-4 space-y-1.5">
-                            <li><strong>공식 탭</strong>에서 각 공식을 클릭해 주관식 정답을 확인하고, <strong>[공식유도]</strong> 버튼을 통해 AI 튜터에게 상세한 도출 과정을 물어보세요.</li>
-                            <li><strong>표 탭</strong>은 모범 답안에 포함된 복잡한 비교 자료를 한눈에 볼 수 있도록 모아둔 테이블입니다.</li>
-                            <li><strong>앞글자 탭</strong>에서 <strong>[재조합]</strong>을 누르면 AI가 기상천외하고 재미있는 연상 문장을 생성하여 암기를 극대화해 줍니다.</li>
-                          </ul>
-                        </div>
-                      </div>
-
-                      {/* AI Generated Overviews List */}
-                      {formulaOverviews.length === 0 ? (
-                        <div className="py-24 text-center flex flex-col items-center justify-center gap-4 text-center animate-scale-up">
-                          <div className="p-5 bg-slateCustom-950/60 border border-slate-800 text-slate-500 rounded-full flex items-center justify-center">
-                            <BookOpen size={32} className="text-slate-500" />
-                          </div>
-                          <div>
-                            <h4 className="text-lg font-bold text-white">저장된 개요가 없습니다</h4>
-                            <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto leading-relaxed">
-                              AI 튜터의 답변 중 유용한 학습 개요를 우측 상단의 <strong>[개요 보관]</strong> 버튼을 눌러 여기에 보관할 수 있습니다.
-                            </p>
-                          </div>
-                        </div>
-                      ) : formulaOverviews.filter(ov => {
-                        return (ov.title || '').toLowerCase().includes(formulaSearchQuery.toLowerCase()) || 
-                               (ov.content || '').toLowerCase().includes(formulaSearchQuery.toLowerCase());
-                      }).length === 0 ? (
-                        <div className="py-24 text-center flex flex-col items-center justify-center gap-4 text-center animate-scale-up">
-                          <div className="p-5 bg-slateCustom-950/60 border border-slate-800 text-slate-500 rounded-full flex items-center justify-center animate-scale-up">
-                            <Search size={32} />
-                          </div>
-                          <div>
-                            <h4 className="text-lg font-bold text-white">검색 결과가 없습니다</h4>
-                            <p className="text-xs text-slate-400 mt-1">다른 검색어로 검색하시거나 검색어를 확인해 보세요.</p>
-                          </div>
-                          <button
-                            onClick={() => setFormulaSearchQuery('')}
-                            className="px-4 py-2 bg-slateCustom-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-black rounded-xl border border-slate-800 hover:border-slate-700 transition-all cursor-pointer active:scale-95"
-                          >
-                            검색 필터 초기화
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="w-full bg-slateCustom-900 border border-slate-800 rounded-2xl divide-y divide-slate-800/80 overflow-hidden shadow-md">
-                          {formulaOverviews
-                            .filter(ov => {
-                              return (ov.title || '').toLowerCase().includes(formulaSearchQuery.toLowerCase()) || 
-                                     (ov.content || '').toLowerCase().includes(formulaSearchQuery.toLowerCase());
-                            })
-                          .map((ov, idx) => {
-                            if (ov.isLoading && !ov.content) {
-                              return (
-                                <div key={ov.id || idx} className="px-2.5 py-4 sm:p-5 md:p-6 space-y-4 animate-pulse select-none w-full">
-                                  <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-                                    <span className="text-[11px] font-black bg-rose-500/10 text-rose-455 px-2 py-0.5 rounded border border-rose-500/20 shrink-0">
-                                      AI
-                                    </span>
-                                    <h4 className="text-sm font-black text-white flex items-center gap-2">
-                                      [{ov.title}] 개요를 생성하는 중...
-                                    </h4>
-                                  </div>
-                                  <div className="flex flex-col items-center justify-center py-6 gap-3">
-                                    <RefreshCw className="animate-spin text-rose-450" size={24} />
-                                    <p className="text-[11px] text-slate-400 text-center font-bold">
-                                      AI 튜터가 최적의 주제 개요 및 학습 가이드를 구성하고 있습니다. 잠시만 기다려 주세요.
-                                    </p>
-                                  </div>
-                                </div>
-                              );
-                            }
-                            const isExpanded = !!expandedOverviewIds[ov.id];
-                            const isEditing = editingOverviewId === ov.id;
-                            return (
-                              <div
-                                id={`overview-card-${ov.id}`}
-                                key={ov.id || idx}
-                                style={{ scrollMarginTop: '75px' }}
-                                className="px-2.5 py-4 sm:p-5 md:p-6 space-y-4 transition-all duration-200 w-full max-w-full overflow-hidden relative"
-                              >
-
-                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-                                  <div className="flex items-start gap-2.5 md:flex-1 min-w-0">
-                                    <span className="text-[11px] font-black bg-rose-950/80 text-rose-400 px-2.5 py-1 rounded-lg border border-rose-500/20 shrink-0 select-none">
-                                      O{idx + 1}
-                                    </span>
-                                    <div className="flex-grow min-w-0">
-                                      {isEditing ? (
-                                        <div className="flex items-center gap-2 w-full">
-                                          <input
-                                            type="text"
-                                            value={editingOverviewText}
-                                            onChange={(e) => setEditingOverviewText(e.target.value)}
-                                            className="flex-1 bg-slate-950 border border-slate-700 text-white rounded px-2 py-1 text-sm font-bold focus:outline-none focus:border-rose-500"
-                                            autoFocus
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter') {
-                                                const updated = formulaOverviews.map(item => item.id === ov.id ? { ...item, title: editingOverviewText } : item);
-                                                setFormulaOverviews(updated);
-                                                handleSaveFormulaOverviews(updated, false);
-                                                setEditingOverviewId(null);
-                                              } else if (e.key === 'Escape') {
-                                                setEditingOverviewId(null);
-                                              }
-                                            }}
-                                          />
-                                          <button
-                                            onClick={() => {
-                                              const updated = formulaOverviews.map(item => item.id === ov.id ? { ...item, title: editingOverviewText } : item);
-                                              setFormulaOverviews(updated);
-                                              handleSaveFormulaOverviews(updated, false);
-                                              setEditingOverviewId(null);
-                                            }}
-                                            className="px-2 py-1 bg-rose-600 text-white text-xs font-bold rounded hover:bg-rose-500 transition-colors shrink-0 cursor-pointer"
-                                          >
-                                            저장
-                                          </button>
-                                          <button
-                                            onClick={() => setEditingOverviewId(null)}
-                                            className="px-2 py-1 bg-slate-800 text-slate-355 border border-slate-700 text-xs font-bold rounded hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
-                                          >
-                                            취소
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
-                                          <span
-                                            onDoubleClick={() => {
-                                              setEditingOverviewId(ov.id);
-                                              setEditingOverviewText(ov.title || '');
-                                            }}
-                                            className="text-[14px] md:text-[16px] font-extrabold text-white leading-snug cursor-pointer hover:text-rose-400 hover:underline transition-all whitespace-normal break-words max-w-full inline-block"
-                                            title="더블클릭하여 제목 수정"
-                                          >
-                                            {ov.title}
-                                          </span>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {/* Action Buttons Group */}
-                                  <div className="flex items-center gap-2 self-end md:self-auto shrink-0 select-none">
-                                    {/* 🔒 자물쇠 잠금/잠금해제 버튼 (새로고침 바로 왼쪽) */}
-                                    <button
-                                      onClick={() => {
-                                        setLockedOverviewIds(prev => ({
-                                          ...prev,
-                                          [ov.id]: !prev[ov.id]
-                                        }));
-                                      }}
-                                      className={`p-1.5 rounded-lg border transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 shrink-0 ${
-                                        lockedOverviewIds[ov.id]
-                                          ? "text-amber-400 border-amber-500/40 bg-amber-950/50 hover:bg-amber-900/60 shadow-xs"
-                                          : "text-slate-400 border-slate-700/50 bg-slate-800/40 hover:text-slate-200 hover:bg-slate-700/50"
-                                      }`}
-                                      title={lockedOverviewIds[ov.id] ? "개요 편집 잠금 상태 (클릭 시 잠금 해제)" : "개요 편집 가능 상태 (클릭 시 수정 잠금)"}
-                                    >
-                                      {lockedOverviewIds[ov.id] ? <Lock size={12} className="text-amber-400" /> : <Unlock size={12} className="text-slate-400" />}
-                                      <span>{lockedOverviewIds[ov.id] ? "잠김" : "잠금"}</span>
-                                    </button>
-
-                                    {/* 새로고침 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        if (lockedOverviewIds[ov.id]) {
-                                          showNotification('개요가 잠겨 있어 새로고침할 수 없습니다.', 'warning');
-                                          return;
-                                        }
-                                        handleRefreshOverview(ov);
-                                      }}
-                                      disabled={ov.isLoading || lockedOverviewIds[ov.id]}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-455 hover:bg-rose-500/10 hover:border-rose-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 disabled:pointer-events-none"
-                                      title="AI 개요 재생성"
-                                    >
-                                      <RefreshCw size={12} className={ov.isLoading ? "animate-spin text-rose-500" : ""} />
-                                      <span>새로고침</span>
-                                    </button>
-
-                                    {/* 문제출제 팝업 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        setQuizPopupItem(ov);
-                                        setQuizPopupType('overview');
-                                      }}
-                                      className="p-1.5 rounded-lg text-rose-300 hover:text-white hover:bg-rose-500/20 border border-rose-500/30 bg-rose-950/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 shrink-0 shadow-xs"
-                                      title="개요 퀴즈 문제 출제 및 풀기 (채점)"
-                                    >
-                                      <HelpCircle size={12} className="text-rose-400" />
-                                      <span>문제출제</span>
-                                    </button>
-
-                                    {/* 열기/접기 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        setExpandedOverviewIds(prev => {
-                                          const nextVal = !prev[ov.id];
-                                          if (nextVal) {
-                                            setTimeout(() => {
-                                              const el = document.getElementById(`overview-card-${ov.id}`);
-                                              if (el) {
-                                                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                                              }
-                                            }, 120);
-                                          }
-                                          return nextVal ? { [ov.id]: true } : {};
-                                        });
-                                      }}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-455 hover:bg-rose-500/10 hover:border-rose-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1"
-                                      title={isExpanded ? "접기" : "열기"}
-                                    >
-                                      {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                                      <span>{isExpanded ? "접기" : "열기"}</span>
-                                    </button>
-
-                                    {/* 삭제 버튼 */}
-                                    <button
-                                      onClick={() => {
-                                        if (window.confirm(`[${ov.title}] 개요를 필수암기 리스트에서 삭제하시겠습니까?`)) {
-                                          const updated = formulaOverviews.filter(x => x.id !== ov.id);
-                                          setFormulaOverviews(updated);
-                                          handleSaveFormulaOverviews(updated, false);
-                                          showNotification(`[${ov.title}] 개요가 삭제되었습니다.`, 'info');
-                                        }
-                                      }}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-455 hover:bg-rose-500/10 hover:border-rose-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1"
-                                      title="개요 삭제"
-                                    >
-                                      <Trash2 size={12} />
-                                      <span>삭제</span>
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {isExpanded && (() => {
-                                  const parsed = parseOverviewContent(ov.content);
-                                  const hasParsedData = parsed.definition || parsed.mechanism || parsed.comparison || parsed.significance || parsed.intuitive;
-                                  
-                                  if (hasParsedData) {
-                                    const steps = parsed.mechanism
-                                      ? parsed.mechanism.split(/\s*->\s*/).filter(Boolean)
-                                      : [];
-                                    return (
-                                      <div className="space-y-4 animate-fade-in w-full">
-                                        {/* 1. 개요 */}
-                                        {parsed.definition && (
-                                          <div className="text-slate-200 text-[14px] md:text-[16px] leading-relaxed text-left py-1.5 px-0.5">
-                                            <span className="text-[10px] text-slate-400 font-black block mb-1.5 uppercase tracking-wider select-none">📖 학술적 정의</span>
-                                            <div className="font-bold text-white leading-relaxed">
-                                              <LatexRenderer text={parsed.definition} katexLoaded={katexLoaded} isMarkdown={true} />
-                                            </div>
-                                          </div>
-                                        )}
-
-                                        {/* 2. 메커니즘 (세로 단계별 카드) */}
-                                        {steps.length > 0 && (
-                                          <div className="space-y-2 text-left">
-                                            <span className="text-[10px] text-rose-455 font-black block mb-1.5 uppercase tracking-wider select-none">⚙️ 공학적 작동 메커니즘</span>
-                                            <div className="flex flex-col gap-1 w-full">
-                                              {steps.map((step, sIdx) => (
-                                                <React.Fragment key={sIdx}>
-                                                  <div className="text-slate-250 text-[14px] md:text-[16px] font-semibold leading-relaxed py-1 px-0.5">
-                                                    <div className="flex gap-2.5 items-start">
-                                                      <span className="flex items-center justify-center w-5 h-5 rounded-full bg-rose-500/10 text-rose-400 text-[10px] font-black border border-rose-500/20 shrink-0 mt-0.5 select-none">
-                                                        {sIdx + 1}
-                                                      </span>
-                                                      <div className="flex-1 text-slate-250 leading-relaxed">
-                                                        <LatexRenderer text={step} katexLoaded={katexLoaded} isMarkdown={true} />
-                                                      </div>
-                                                    </div>
-                                                  </div>
-                                                  {sIdx < steps.length - 1 && (
-                                                    <div className="flex justify-center my-1 select-none">
-                                                      <span className="text-rose-500/40 text-[11px] font-black">↓</span>
-                                                    </div>
-                                                  )}
-                                                </React.Fragment>
-                                              ))}
-                                            </div>
-                                          </div>
-                                        )}
-
-                                        {/* 비교표 / 장단점 */}
-                                        {parsed.comparison && (() => {
-                                          const mdTable = parseMarkdownTable(parsed.comparison);
-                                          if (mdTable && mdTable.tableData && mdTable.tableData.headers) {
-                                            const { headers, rows } = mdTable.tableData;
-                                            return (
-                                              <div className="text-slate-200 text-[14px] md:text-[16px] leading-relaxed text-left animate-fade-in py-1.5 px-0.5 w-full">
-                                                <span className="text-[10px] text-emerald-400 font-black block mb-1.5 uppercase tracking-wider select-none">⚖️ 비교표 / 장단점</span>
-                                                <div className="w-full my-2 rounded-xl border border-slate-800 bg-slate-950/40 overflow-hidden overflow-x-auto scrollbar-thin">
-                                                  <table className="w-[calc(100%+64px)] md:w-full text-center border-collapse text-[14px] md:text-[16px] min-w-[calc(100%+64px)] md:min-w-full">
-                                                    <thead>
-                                                      <tr className="bg-slate-900/80 text-slate-355 border-b border-slate-800">
-                                                        {headers.map((h, hIdx) => {
-                                                          const isEditing = activeEditCell && activeEditCell.tableId === ov.id && activeEditCell.type === 'overview-header' && activeEditCell.colIdx === hIdx;
-                                                          return (
-                                                            <th 
-                                                              key={hIdx} 
-                                                              className={`p-2 sm:p-2.5 font-extrabold border-r border-slate-800 ${(selectedTopic?.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_') && !showFormulaExam) && hIdx === headers.length - 1 ? 'last:border-r-0' : ''} ${lockedOverviewIds[ov.id] ? 'cursor-text' : 'cursor-pointer'} whitespace-normal break-words min-w-[90px]`}
-                                                              onClick={() => {
-                                                                if (!isEditing) {
-                                                                  setActiveEditCell({ tableId: ov.id, type: 'overview-header', colIdx: hIdx });
-                                                                  setEditingCellValue(h);
-                                                                }
-                                                              }}
-                                                            >
-                                                              {isEditing ? (
-                                                                <textarea
-                                                                  value={editingCellValue}
-                                                                  onChange={(e) => {
-                                                                    setEditingCellValue(e.target.value);
-                                                                    e.target.style.height = 'auto';
-                                                                    e.target.style.height = `${e.target.scrollHeight}px`;
-                                                                  }}
-                                                                  onBlur={() => {
-                                                                    const updatedHeaders = headers.map((hdr, idx) => idx === hIdx ? editingCellValue : hdr);
-                                                                    const newCompTableMd = rebuildMarkdownTable(updatedHeaders, rows, '<br>');
-                                                                    let newContent = ov.content;
-                                                                    let replaced = false;
-                                                                    
-                                                                    const lines = ov.content.split('\n');
-                                                                    const compIdx = lines.findIndex(line => line.trim().match(/^\|\s*(비교표|비교|장단점)\s*\|/i));
-                                                                    
-                                                                    if (compIdx !== -1) {
-                                                                      const line = lines[compIdx].trim();
-                                                                      const match = line.match(/^(\|\s*(비교표|비교|장단점)\s*\|)(.*)\|$/i);
-                                                                      if (match) {
-                                                                        lines[compIdx] = `${match[1]} ${newCompTableMd.trim()} |`;
-                                                                        newContent = lines.join('\n');
-                                                                        replaced = true;
-                                                                      }
-                                                                    }
-                                                                    if (!replaced) {
-                                                                      const match = ov.content.match(/^([\s\S]*\|\s*(비교표|비교|장단점)\s*\|)(.*?)(?=\s*\|\s*(공학적 의미\/한계성|공학적 의미 및 한계성|의미\/한계성|직관적의미|직관적)\s*\||$)/i);
-                                                                      if (match) {
-                                                                        let nestedPart = match[3].trim();
-                                                                        if (nestedPart.endsWith('|')) {
-                                                                          nestedPart = nestedPart.slice(0, -1).trim();
-                                                                        }
-                                                                        newContent = ov.content.replace(nestedPart, newCompTableMd.trim());
-                                                                        replaced = true;
-                                                                      }
-                                                                    }
-                                                                    
-                                                                    if (replaced) {
-                                                                      const updated = formulaOverviews.map(item => item.id === ov.id ? { ...item, content: newContent } : item);
-                                                                      setFormulaOverviews(updated);
-                                                                      handleSaveFormulaOverviews(updated, false);
-                                                                    }
-                                                                    setActiveEditCell(null);
-                                                                  }}
-                                                                  onKeyDown={(e) => {
-                                                                    if (e.key === 'Enter' && !e.shiftKey) {
-                                                                      e.preventDefault();
-                                                                      const updatedHeaders = headers.map((hdr, idx) => idx === hIdx ? editingCellValue : hdr);
-                                                                      const newCompTableMd = rebuildMarkdownTable(updatedHeaders, rows, '<br>');
-                                                                      let newContent = ov.content;
-                                                                      let replaced = false;
-                                                                      
-                                                                      const lines = ov.content.split('\n');
-                                                                      const compIdx = lines.findIndex(line => line.trim().match(/^\|\s*(비교표|비교|장단점)\s*\|/i));
-                                                                      
-                                                                      if (compIdx !== -1) {
-                                                                        const line = lines[compIdx].trim();
-                                                                        const match = line.match(/^(\|\s*(비교표|비교|장단점)\s*\|)(.*)\|$/i);
-                                                                        if (match) {
-                                                                          lines[compIdx] = `${match[1]} ${newCompTableMd.trim()} |`;
-                                                                          newContent = lines.join('\n');
-                                                                          replaced = true;
-                                                                        }
-                                                                      }
-                                                                      if (!replaced) {
-                                                                        const match = ov.content.match(/^([\s\S]*\|\s*(비교표|비교|장단점)\s*\|)(.*?)(?=\s*\|\s*(공학적 의미\/한계성|공학적 의미 및 한계성|의미\/한계성|직관적의미|직관적)\s*\||$)/i);
-                                                                        if (match) {
-                                                                          let nestedPart = match[3].trim();
-                                                                          if (nestedPart.endsWith('|')) {
-                                                                            nestedPart = nestedPart.slice(0, -1).trim();
-                                                                          }
-                                                                          newContent = ov.content.replace(nestedPart, newCompTableMd.trim());
-                                                                          replaced = true;
-                                                                        }
-                                                                      }
-                                                                      
-                                                                      if (replaced) {
-                                                                        const updated = formulaOverviews.map(item => item.id === ov.id ? { ...item, content: newContent } : item);
-                                                                        setFormulaOverviews(updated);
-                                                                        handleSaveFormulaOverviews(updated, false);
-                                                                      }
-                                                                      setActiveEditCell(null);
-                                                                    }
-                                                                  }}
-                                                                  className="w-full text-center bg-transparent border-none outline-none focus:outline-none focus:ring-0 text-slate-200 font-extrabold p-0 text-[12px] sm:text-[14px] resize-none block align-middle overflow-hidden"
-                                                                  rows={1}
-                                                                  autoFocus
-                                                                />
-                                                              ) : (
-                                                                <LatexRenderer text={h} katexLoaded={katexLoaded} />
-                                                              )}
-                                                            </th>
-                                                          );
-                                                        })}
-                                                        {!((selectedTopic?.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_')) && !showFormulaExam) && !lockedOverviewIds[ov.id] && (
-                                                          <th className="p-2 sm:p-2.5 font-extrabold text-rose-400 select-none whitespace-nowrap w-16">
-                                                            비고
-                                                          </th>
-                                                        )}
-                                                      </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                      {rows.map((row, rIdx) => (
-                                                        <tr key={rIdx} className="border-b border-slate-800 last:border-b-0 hover:bg-slate-900/20 group">
-                                                          {row.map((cell, cIdx) => {
-                                                            const isHeader = cIdx === 0;
-                                                            const isMixed = (selectedTopic?.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_')) && !showFormulaExam;
-                                                            if (isHeader) {
-                                                              return (
-                                                                <td key={cIdx} className="p-2 sm:p-2.5 border-r border-slate-800 font-extrabold text-slate-300 select-text whitespace-normal break-words align-middle text-left bg-slate-950/20">
-                                                                  <LatexRenderer text={cell} katexLoaded={katexLoaded} />
-                                                                </td>
-                                                              );
-                                                            }
-                                                            return (
-                                                              <td key={cIdx} className={`p-2 sm:p-2.5 border-r border-slate-800 ${isMixed && cIdx === row.length - 1 ? 'last:border-r-0' : ''} text-slate-200 select-text whitespace-normal break-words align-middle text-center`}>
-                                                                <LatexRenderer text={cell} katexLoaded={katexLoaded} />
-                                                              </td>
-                                                            );
-                                                          })}
-                                                          {!((selectedTopic?.id && typeof selectedTopic.id === 'string' && selectedTopic.id.startsWith('mixed_')) && !showFormulaExam) && !lockedOverviewIds[ov.id] && (
-                                                              <td className="p-2 sm:p-2.5 text-center align-middle whitespace-nowrap bg-slate-950/10">
-                                                                <button
-                                                                  onClick={() => {
-                                                                    if (lockedOverviewIds[ov.id]) return;
-                                                                    if (window.confirm(`'${row[0] || '이 행'}' 행을 삭제하시겠습니까?`)) {
-                                                                    const updatedRows = rows.filter((_, idx) => idx !== rIdx);
-                                                                    const newCompTableMd = rebuildMarkdownTable(headers, updatedRows, '<br>');
-                                                                    let newContent = ov.content;
-                                                                    let replaced = false;
-
-                                                                    const lines = ov.content.split('\n');
-                                                                    const compIdx = lines.findIndex(line => line.trim().match(/^\|\s*(비교표|비교|장단점)\s*\|/i));
-
-                                                                    if (compIdx !== -1) {
-                                                                      const line = lines[compIdx].trim();
-                                                                      const match = line.match(/^(\|\s*(비교표|비교|장단점)\s*\|)(.*)\|$/i);
-                                                                      if (match) {
-                                                                        lines[compIdx] = `${match[1]} ${newCompTableMd.trim()} |`;
-                                                                        newContent = lines.join('\n');
-                                                                        replaced = true;
-                                                                      }
-                                                                    }
-
-                                                                    if (!replaced) {
-                                                                      const match = ov.content.match(/^([\s\S]*\|\s*(비교표|비교|장단점)\s*\|)(.*?)(?=\s*\|\s*(공학적 의미\/한계성|공학적 의미 및 한계성|의미\/한계성|직관적의미|직관적)\s*\||$)/i);
-                                                                      if (match) {
-                                                                        let nestedPart = match[3].trim();
-                                                                        if (nestedPart.endsWith('|')) {
-                                                                          nestedPart = nestedPart.slice(0, -1).trim();
-                                                                        }
-                                                                        newContent = ov.content.replace(nestedPart, newCompTableMd.trim());
-                                                                        replaced = true;
-                                                                      }
-                                                                    }
-
-                                                                    const updated = formulaOverviews.map(item => item.id === ov.id ? { ...item, content: newContent } : item);
-                                                                    setFormulaOverviews(updated);
-                                                                    handleSaveFormulaOverviews(updated, false);
-                                                                    showNotification('행이 삭제되었습니다.', 'info');
-                                                                  }
-                                                                }}
-                                                                className="p-1 rounded bg-slate-850 hover:bg-rose-950 text-slate-400 hover:text-rose-400 cursor-pointer transition-all border border-slate-800 hover:border-rose-500/20 md:opacity-0 md:group-hover:opacity-100 opacity-100 flex items-center justify-center mx-auto shrink-0"
-                                                                title="행 삭제"
-                                                              >
-                                                                <Trash2 size={11} />
-                                                              </button>
-                                                            </td>
-                                                          )}
-                                                        </tr>
-                                                      ))}
-                                                    </tbody>
-                                                  </table>
-                                                </div>
-                                              </div>
-                                            );
-                                          }
-                                          return (
-                                            <div className="text-slate-200 text-[14px] md:text-[16px] leading-relaxed text-left animate-fade-in py-1.5 px-0.5">
-                                              <span className="text-[10px] text-emerald-400 font-black block mb-1.5 uppercase tracking-wider select-none">⚖️ 비교표 / 장단점</span>
-                                              <div className="text-slate-250 leading-relaxed font-normal">
-                                                <LatexRenderer text={parsed.comparison} katexLoaded={katexLoaded} isMarkdown={true} hideTableWrapper={true} />
-                                              </div>
-                                            </div>
-                                          );
-                                        })()}
-
-                                        {/* 공학적 의미/한계성 */}
-                                        {parsed.significance && (
-                                          <div className="text-slate-200 text-[14px] md:text-[16px] leading-relaxed text-left animate-fade-in py-1.5 px-0.5">
-                                            <span className="text-[10px] text-rose-400 font-black block mb-1.5 uppercase tracking-wider select-none">⚠️ 공학적 의미 및 한계성</span>
-                                            <div className="text-slate-250 leading-relaxed font-semibold">
-                                              <LatexRenderer text={parsed.significance} katexLoaded={katexLoaded} isMarkdown={true} />
-                                            </div>
-                                          </div>
-                                        )}
-
-                                        {/* 3. 직관적 의미 */}
-                                        {parsed.intuitive && (
-                                          <div className="text-slate-355 text-[14px] md:text-[16px] font-medium leading-relaxed text-left py-1.5 px-0.5">
-                                            <span className="text-[10px] text-violet-400 font-extrabold block mb-1.5 uppercase tracking-wider select-none">💡 직관적 본질 (비유)</span>
-                                            <div className="text-slate-300 leading-relaxed">
-                                              <LatexRenderer text={parsed.intuitive} katexLoaded={katexLoaded} isMarkdown={true} />
-                                            </div>
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  }
-
-                                  // Fallback for old overview text content
-                                  return (
-                                    <div className="text-slate-300 text-[14px] md:text-[16px] leading-relaxed whitespace-pre-wrap select-text border border-slate-800 bg-slate-950/40 p-4 rounded-xl animate-fade-in markdown-body text-left">
-                                      <LatexRenderer text={ov.content} isMarkdown={true} formulaSource="tutor" hideTableWrapper={true} />
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  ) : formulaSubTab === 'image' ? (
-                    <div className="w-full pb-20 select-text">
-                      <React.Suspense fallback={<div className="text-slate-500 text-xs p-4">로딩 중...</div>}>
-                        <ImageTabList
-                          formulaImages={formulaImages}
-                          setFormulaImages={setFormulaImages}
-                          handleSaveFormulaImages={handleSaveFormulaImages}
-                          showNotification={showNotification}
-                          API_BASE={API_BASE}
-                          LatexRenderer={LatexRenderer}
-                          katexLoaded={katexLoaded}
-                          formulaSearchQuery={formulaSearchQuery}
-                        />
-                      </React.Suspense>
-                    </div>
-                  ) : formulaQuestions.filter(q => {
-                    const titleMatch = (q.title || '').toLowerCase().includes(formulaSearchQuery.toLowerCase());
-                    const questionMatch = (q.concept || q.question || '').toLowerCase().includes(formulaSearchQuery.toLowerCase());
-                    return titleMatch || questionMatch;
-                  }).length === 0 ? (
-                    <div className="py-24 text-center flex flex-col items-center justify-center gap-4 text-center animate-scale-up">
-                      <div className="p-5 bg-slateCustom-950/60 border border-slate-800 text-slate-500 rounded-full flex items-center justify-center">
-                        <Search size={32} />
-                      </div>
-                      <div>
-                        <h4 className="text-lg font-bold text-white">검색 결과가 없습니다</h4>
-                        <p className="text-xs text-slate-400 mt-1">다른 공식 명칭으로 검색하시거나 검색어를 확인해 보세요.</p>
-                      </div>
-                      <button
-                        onClick={() => setFormulaSearchQuery('')}
-                        className="px-4 py-2 bg-slateCustom-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-black rounded-xl border border-slate-800 hover:border-slate-700 transition-all cursor-pointer active:scale-95"
-                      >
-                        검색 필터 초기화
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="w-full bg-slateCustom-900 border border-slate-800 rounded-2xl divide-y divide-slate-800/80 overflow-hidden">
-                      {formulaQuestions
-                        .map((q, originalIdx) => ({ ...q, originalIdx }))
-                        .filter(q => {
-                          const titleMatch = (q.title || '').toLowerCase().includes(formulaSearchQuery.toLowerCase());
-                          const questionMatch = (q.concept || q.question || '').toLowerCase().includes(formulaSearchQuery.toLowerCase());
-                          return titleMatch || questionMatch;
-                        })
-                        .map((q) => {
-                          const idx = q.originalIdx;
-                          const isNewEmptyCard = !q.title && !q.formula;
-                          const isInputVisible = isNewEmptyCard || !!formulaInputRevealed[idx];
-                          const isOutputVisible = isNewEmptyCard || (!!formulaRevealed[idx] && !isInputVisible);
-
-                          return (
-                            <div key={idx} id={`formula-card-${idx}`} className="formula-card-item px-2.5 py-4 sm:p-5 space-y-4 scroll-mt-2 transition-all duration-300 w-full">
-                              {/* Title Row */}
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-                                {/* Row 1: Q badge & Title */}
-                                <div className="flex items-start gap-2.5 md:flex-1 min-w-0">
-                                  {/* Q 번호 배지 */}
-                                  <span className="text-[11px] font-black bg-rose-950/80 text-rose-400 px-2.5 py-1 rounded-lg border border-rose-500/20 shrink-0 select-none">
-                                    Q{idx + 1}
-                                  </span>
-                                  
-                                  {/* Title & Editor */}
-                                  <div className="flex-grow min-w-0">
-                                    {editingFormulaIdx === idx ? (
-                                      <div className="flex items-center gap-2 w-full">
-                                        <input
-                                          type="text"
-                                          value={editingFormulaText}
-                                          onChange={(e) => setEditingFormulaText(e.target.value)}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                              const trimmed = editingFormulaText.trim();
-                                              if (trimmed) {
-                                                const updated = formulaQuestions.map((item, i) => i === idx ? { ...item, title: trimmed, question: trimmed } : item).map(healFormulaQuestionObject);
-                                                setFormulaQuestions(updated);
-                                                latestFormulaQuestionsRef.current = updated;
-                                                handleSaveFormulaQuestions(updated, false);
-                                                setEditingFormulaIdx(null);
-                                                showNotification('공식 제목이 저장되었습니다.', 'success');
-                                              }
-                                            } else if (e.key === 'Escape') {
-                                              setEditingFormulaIdx(null);
-                                            }
-                                          }}
-                                          className="bg-slateCustom-950 border border-slate-700 text-white text-[16px] font-bold rounded-lg px-2.5 py-1 focus:outline-none focus:border-rose-500 w-full max-w-[360px]"
-                                          autoFocus
-                                        />
-                                        <button
-                                          onClick={() => {
-                                            const trimmed = editingFormulaText.trim();
-                                            if (trimmed) {
-                                              const updated = formulaQuestions.map((item, i) => i === idx ? { ...item, title: trimmed, question: trimmed } : item).map(healFormulaQuestionObject);
-                                              setFormulaQuestions(updated);
-                                              latestFormulaQuestionsRef.current = updated;
-                                              handleSaveFormulaQuestions(updated, false);
-                                              setEditingFormulaIdx(null);
-                                              showNotification('공식 제목이 저장되었습니다.', 'success');
-                                            }
-                                          }}
-                                          className="px-2 py-1 bg-emerald-900/60 text-emerald-300 border border-emerald-500/30 text-xs font-bold rounded hover:bg-emerald-800/60 transition-colors shrink-0 cursor-pointer"
-                                        >
-                                          저장
-                                        </button>
-                                        <button
-                                          onClick={() => setEditingFormulaIdx(null)}
-                                          className="px-2 py-1 bg-slate-800 text-slate-300 border border-slate-700 text-xs font-bold rounded hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
-                                        >
-                                          취소
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
-                                        <span 
-                                          onDoubleClick={() => {
-                                            setEditingFormulaIdx(idx);
-                                            setEditingFormulaText(q.title || q.question || '');
-                                          }}
-                                          className="text-[14px] md:text-[16px] font-extrabold text-white leading-snug cursor-pointer hover:text-rose-400 hover:underline transition-all whitespace-normal break-words max-w-full inline-block"
-                                          title="더블클릭하여 공식 제목 수정"
-                                        >
-                                          <LatexRenderer text={q.question || q.title} katexLoaded={katexLoaded} />
-                                        </span>
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {/* Row 2: Action Buttons */}
-                                <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto mt-1.5 md:mt-0 select-none md:justify-end shrink-0">
-                                  {!isNewEmptyCard && (
-                                    (isHeavyHtml(q.formula) || !isOutputVisible) ? (
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          if (formulaInputRevealed[idx]) {
-                                            handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, false);
-                                            setFormulaInputRevealed(prev => ({ ...prev, [idx]: false }));
-                                          }
-                                          if (false || isHeavyHtml(q.formula)) {
-                                            handleOpenHtmlAnswerPopup(q.title || `Q${idx + 1}`, q.formula);
-                                          } else {
-                                            setFormulaRevealed({ [idx]: true });
-                                            scrollToFormulaCard(idx);
-                                          }
-                                        }}
-                                        className="py-1 px-3 bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold rounded-lg transition-all duration-150 active:scale-[0.95] cursor-pointer shrink-0 select-none whitespace-nowrap shadow-md shadow-rose-600/10 hover:shadow-rose-600/20 border border-rose-500/20 flex items-center justify-center gap-1"
-                                        title="정답 확인하기"
-                                      >
-                                        <span>정답확인</span>
-                                      </button>
-                                    ) : null
-                                  )}
-
-                                  {!q.isDirectlyAdded && (
-                                    <button
-                                      onClick={() => handleRefreshFormula(idx)}
-                                      disabled={refreshingFormulaIdx === idx}
-                                      className={`p-1.5 rounded-lg border border-slate-700/50 text-slate-400 hover:text-brand-400 hover:bg-brand-500/10 hover:border-brand-500/20 transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-bold bg-slate-800/40 ${
-                                        refreshingFormulaIdx === idx ? 'opacity-50 cursor-not-allowed' : ''
-                                      }`}
-                                      title="AI를 통해 공식 제목, 핵심개념, 기호정의를 다시 분석하여 재생성"
-                                    >
-                                      <RefreshCw 
-                                        size={12} 
-                                        className={refreshingFormulaIdx === idx ? 'animate-spin text-brand-400' : ''} 
-                                      />
-                                      <span>새로고침</span>
-                                    </button>
-                                  )}
-
-                                  {!isNewEmptyCard && (
-                                    <button
-                                      onClick={() => handleDeriveFormula(idx)}
-                                      className="p-1.5 rounded-lg border border-slate-700/50 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-bold bg-slate-800/40"
-                                      title="이 공식의 상세한 유도과정을 실시간 AI 튜터에게 질문하기"
-                                    >
-                                      <Sigma size={12} />
-                                      <span>공식유도</span>
-                                    </button>
-                                  )}
-
-                                  {!isNewEmptyCard && (
-                                    <button
-                                      onClick={() => {
-                                        handleFormulaSelect(idx);
-                                        setFormulaMobileTab('tutor');
-                                      }}
-                                      className={`p-1.5 rounded-lg border text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 text-[11px] font-bold bg-slate-800/40 ${
-                                        selectedFormulaIdx === idx 
-                                          ? 'text-rose-400 border-rose-500/30 bg-rose-500/10' 
-                                          : 'border-slate-700/50'
-                                      }`}
-                                      title="AI 튜터와 이 공식에 대해 질문하고 토론하기"
-                                    >
-                                      <MessageSquare size={12} />
-                                      <span>AI 토론</span>
-                                    </button>
-                                  )}
-
-                                  {q.isDirectlyAdded && (
-                                    <button
-                                      onClick={() => {
-                                        if (false) {
-                                          const val = window.prompt("LaTeX 공식을 입력하세요:", q.formula || "");
-                                          if (val !== null) {
-                                            const updated = [...formulaQuestions];
-                                            updated[idx] = { ...updated[idx], formula: val };
-                                            latestFormulaQuestionsRef.current = updated;
-                                            setFormulaQuestions(updated);
-                                            handleSaveFormulaQuestions(updated, false);
-                                          }
-                                        } else {
-                                          setFormulaInputRevealed(prev => ({
-                                            ...prev,
-                                            [idx]: !prev[idx]
-                                          }));
-                                        }
-                                      }}
-                                      className={`p-1.5 rounded-lg border transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1.5 ${
-                                        isInputVisible 
-                                          ? 'text-rose-400 bg-rose-500/10 border-rose-500/20' 
-                                          : 'text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 border-slate-700/50 bg-slate-800/40'
-                                      }`}
-                                      title={isInputVisible ? "입력창 닫기" : "입력창 열기"}
-                                    >
-                                      <Edit2 size={12} />
-                                      <span>수정하기</span>
-                                    </button>
-                                  )}
-
-                                  <button
-                                    onClick={() => {
-                                      if (window.confirm(`[${q.title || `Q${idx + 1}`}] 공식을 필수공식 퀴즈 리스트에서 삭제하시겠습니까?`)) {
-                                        const updated = formulaQuestions.filter((_, i) => i !== idx);
-                                        latestFormulaQuestionsRef.current = updated;
-                                        setFormulaQuestions(updated);
-                                        handleSaveFormulaQuestions(updated, false);
-                                        setFormulaRevealed(prev => {
-                                          const next = { ...prev };
-                                          delete next[idx];
-                                          return next;
-                                        });
-                                        setFormulaInputRevealed(prev => {
-                                          const next = { ...prev };
-                                          delete next[idx];
-                                          return next;
-                                        });
-                                        showNotification(`[${q.title || `Q${idx + 1}`}] 공식이 삭제되었습니다.`, 'info');
-                                      }
-                                    }}
-                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 border border-slate-700/50 bg-slate-800/40 transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1.5"
-                                    title="공식 삭제"
-                                  >
-                                    <Trash2 size={12} />
-                                    <span>삭제</span>
-                                  </button>
-                                </div>
-                              </div>
-
-                              {isOutputVisible && (
-                                <div className="space-y-3 md:p-4 md:bg-slateCustom-950/40 md:rounded-xl md:border md:border-slate-800/80 p-0 bg-transparent border-0 min-h-0 relative">
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-black text-rose-400 block select-none">🖥️ 출력창 (실시간 LaTeX 렌더링)</span>
-                                    {!isNewEmptyCard && (
-                                      <button
-                                        onClick={() => setFormulaRevealed(prev => ({ ...prev, [idx]: false }))}
-                                        className="text-[10px] font-bold text-slate-500 hover:text-white px-2 py-0.5 bg-slate-800/80 hover:bg-slate-700 rounded-md transition-all cursor-pointer active:scale-95 select-none"
-                                      >
-                                        접기 ✕
-                                      </button>
-                                    )}
-                                  </div>
-
-                                  {q.concept && (
-                                    <div className="space-y-1">
-                                      <span className="text-[10px] font-black text-indigo-400">💡 핵심 개념: </span>
-                                      <div className="text-sm text-slate-200 leading-relaxed">
-                                        <LatexRenderer text={q.concept} katexLoaded={katexLoaded} isMarkdown={true} placeholderIfHeavy={true} popupTitle={(q.title || `Q${idx + 1}`) + " - 핵심 개념"} />
-                                      </div>
-                                    </div>
-                                  )}
-
-                                                                    <div className="space-y-1 pt-2 border-t border-slate-800/80">
-                                      <span className="text-[10px] font-black text-emerald-400 font-extrabold flex items-center justify-between w-full select-none">
-                                        <span className="flex items-center gap-1">💡 직관적 의미:</span>
-                                      </span>
-                                      {editingTipIdx === idx ? (
-                                        <div className="space-y-2 mt-1">
-                                          <textarea
-                                            value={editingTipText}
-                                            onChange={(e) => setEditingTipText(e.target.value)}
-                                            className="w-full bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-rose-500 min-h-[60px] font-sans"
-                                            autoFocus
-                                            placeholder="공식의 직관적 의미(분자, 분모, 각 항의 의미 등)를 직접 입력하거나 수정하세요."
-                                          />
-                                          <div className="flex justify-end gap-1.5">
-                                            <button
-                                              onClick={() => {
-                                                const trimmed = editingTipText.trim();
-                                                const updated = formulaQuestions.map((item, i) => i === idx ? { ...item, memorizationTip: trimmed } : item).map(healFormulaQuestionObject);
-                                                setFormulaQuestions(updated);
-                                                latestFormulaQuestionsRef.current = updated;
-                                                handleSaveFormulaQuestions(updated, true);
-                                                setEditingTipIdx(null);
-                                                showNotification('공식의 직관적 의미가 서버 및 핸드폰과 동기화되었습니다!', 'success');
-                                              }}
-                                              className="px-2.5 py-1 bg-emerald-900/60 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold rounded hover:bg-emerald-800/60 transition-colors shrink-0 cursor-pointer"
-                                            >
-                                              저장
-                                            </button>
-                                            <button
-                                              onClick={() => setEditingTipIdx(null)}
-                                              className="px-2.5 py-1 bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-bold rounded hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
-                                            >
-                                              취소
-                                            </button>
-                                          </div>
-                                        </div>
-                                      ) : (
-                                        <div 
-                                          onClick={() => {
-                                            setEditingTipIdx(idx);
-                                            setEditingTipText(q.memorizationTip || '');
-                                          }}
-                                          className="text-sm text-slate-200 leading-relaxed text-left w-full cursor-pointer hover:text-emerald-400 transition-colors py-1.5 px-0.5"
-                                          title="클릭하여 직관적 의미 수정"
-                                        >
-                                          {q.memorizationTip ? (
-                                            <LatexRenderer text={cleanMemorizationTipText(q.memorizationTip)} katexLoaded={katexLoaded} isMarkdown={true} placeholderIfHeavy={true} popupTitle={(q.title || `Q${idx + 1}`) + " - 직관적 의미"} />
-                                          ) : (
-                                            <span className="text-[11px] text-slate-500 italic block select-none">
-                                              아직 등록된 직관적 의미 설명이 없습니다. 위의 [새로고침] 버튼을 눌러 AI가 직관적 의미를 자동 추천하게 하거나, 여기를 클릭하여 직접 설명(분모, 분자, 각 항의 의미)을 작성하세요.
-                                            </span>
-                                          )}
-                                        </div>
-                                      )}
-                                    </div>
-
-                                  {q.formula ? (
-                                    <div className="space-y-1 pt-2 border-t border-slate-800/80">
-                                      <span className="text-[10px] font-black text-rose-400 font-extrabold">📐 대표 공식 및 기호 정의: </span>
-                                      <div className="text-sm text-slate-200 leading-relaxed text-left w-full py-1 px-0.5">
-                                        <LatexRenderer text={q.formula} katexLoaded={katexLoaded} isMarkdown={true} placeholderIfHeavy={true} popupTitle={q.title || `Q${idx + 1}`} />
-                                      </div>
-                                    </div>
-                                  ) : !q.concept && (
-                                    <div className="text-xs text-slate-500 italic select-none">아래 입력창에 LaTeX 수식을 입력하면 여기에 실시간으로 렌더링되어 보여집니다.</div>
-                                  )}
-                                </div>
-                              )}
-
-                              {isInputVisible && (
-                                <div className="space-y-3 pt-1 animate-fade-in">
-                                  <div className="space-y-1">
-                                    <span className="text-[10px] font-black text-slate-400 block select-none">✍️ 직관적 의미 입력창</span>
-                                    <textarea
-                                      value={q.memorizationTip || ''}
-                                      onChange={(e) => {
-                                        const updated = [...formulaQuestions];
-                                        updated[idx] = { ...updated[idx], memorizationTip: e.target.value };
-                                        latestFormulaQuestionsRef.current = updated;
-                                        setFormulaQuestions(updated);
-                                      }}
-                                      onBlur={() => {
-                                        handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, false);
-                                      }}
-                                      className="w-full bg-slate-950 border border-slate-800 hover:border-slate-700 focus:border-rose-500/80 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none transition-colors h-16"
-                                      placeholder="공식의 직관적 의미(분자, 분모, 각 항의 의미 등)를 입력하세요."
-                                    />
-                                  </div>
-                                  <div className="space-y-1">
-                                    <span className="text-[10px] font-black text-slate-400 block select-none">✍️ 입력창 (여기에 텍스트 및 LaTeX 수식 복사-붙여넣기)</span>
-                                    <textarea
-                                      value={q.formula || ''}
-                                      onChange={(e) => {
-                                        const updated = [...formulaQuestions];
-                                        updated[idx] = { ...updated[idx], formula: e.target.value };
-                                        latestFormulaQuestionsRef.current = updated;
-                                        setFormulaQuestions(updated);
-                                      }}
-                                      onBlur={() => {
-                                        handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, false);
-                                      }}
-                                      className="w-full bg-slate-950 border border-slate-800 hover:border-slate-700 focus:border-rose-500/80 rounded-xl px-3 py-2 text-xs font-mono text-slate-300 focus:outline-none transition-colors h-80 md:h-[450px]"
-                                      placeholder="여기에 LaTeX 블록($$ ... $$)이나 인라인 수식($ ... $)이 포함된 내용을 입력하거나 복사-붙여넣기(Ctrl+V) 하세요."
-                                    />
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                    </div>
-                  )}
-                  </div>
-                )}
-              </div>
-            </div>
-            {/* Middle: Gutter (Takes exactly 50px width on Desktop) */}
-            <div 
-              onMouseDown={startResize}
-              onTouchStart={startResize}
-              style={{ touchAction: 'none' }}
-              className={`${isDesktop ? 'flex md:w-[50px]' : 'hidden'} h-full shrink-0 relative items-center justify-center bg-slateCustom-950/20 cursor-col-resize select-none hover:bg-slate-800/25 active:bg-rose-500/10 transition-colors group`}
-            >
-              <div className="absolute inset-y-0 w-px bg-slate-800/80 group-hover:bg-slate-700/80 group-active:bg-rose-500/50 transition-colors pointer-events-none" />
-              {/* Floating Scroll Button Capsule (Floats beautifully in the center of the empty gutter) */}
-              <div 
-                className="flex flex-col gap-2.5 p-2 rounded-full bg-slateCustom-950/90 border border-slate-700/40 backdrop-blur-xl shadow-[0_12px_40px_rgba(0,0,0,0.9)] hover:shadow-rose-500/10 hover:border-rose-500/30 select-none z-30 transition-all duration-300 hover:scale-105 cursor-default"
-                title="공식 위/아래 이동"
-              >
-                <button 
-                  onClick={(e) => { e.stopPropagation(); handleScrollFormula('up'); }}
-                  className="p-2 sm:p-2.5 rounded-full bg-slate-800/90 hover:bg-rose-600 text-slate-300 hover:text-white transition-all duration-300 active:scale-90 shadow-md border border-slate-700/60 hover:border-rose-455 hover:shadow-rose-650/30 cursor-pointer flex items-center justify-center group/btn"
-                  title="이전 공식으로 스크롤"
-                >
-                  <ChevronUp size={14} className="group-hover/btn:-translate-y-0.5 transition-transform" />
-                </button>
-                
-                <button 
-                  onClick={(e) => { e.stopPropagation(); handleScrollFormula('down'); }}
-                  className="p-2 sm:p-2.5 rounded-full bg-slate-800/90 hover:bg-rose-600 text-slate-300 hover:text-white transition-all duration-300 active:scale-90 shadow-md border border-slate-700/60 hover:border-rose-455 hover:shadow-rose-650/30 cursor-pointer flex items-center justify-center group/btn"
-                  title="다음 공식으로 스크롤"
-                >
-                  <ChevronDown size={14} className="group-hover/btn:translate-y-0.5 transition-transform" />
-                </button>
-              </div>
-            </div>
-
-            {/* Right: Formula AI Tutor Sidebar (Takes 50% width on Mobile Landscape, 30% on Desktop) */}
-            <div 
-              style={isDesktop ? { width: 'var(--right-sidebar-width)' } : isMobileLandscape ? { width: '50%' } : {}}
-              className={`min-w-0 shrink-0 md:shrink snap-start h-full bg-slate-900 border-l border-slate-800/30 flex flex-col overflow-x-hidden ${
-                isMobileLandscape
-                  ? 'w-1/2 flex-1'
-                  : isDesktop
-                  ? 'w-full max-w-full md:w-[24vw]'
-                  : `w-full ${formulaMobileTab !== 'tutor' ? 'hidden' : ''}`
-              }`}
-            >
-              {formulaSubTab === 'image' ? (
-                <div className="flex flex-col h-full overflow-hidden w-full">
-                  {/* Minimized Image Upload Panel */}
-                  <div className="p-3 border-b border-slate-800 bg-slateCustom-950 flex-shrink-0">
-                    <React.Suspense fallback={null}>
-                      <ImageUploadPanel
-                        formulaImages={formulaImages}
-                        setFormulaImages={setFormulaImages}
-                        handleSaveFormulaImages={handleSaveFormulaImages}
-                        API_BASE={API_BASE}
-                        showNotification={showNotification}
-                        compact={true}
-                      />
-                    </React.Suspense>
-                  </div>
-                  
-                  {/* Real-time AI Tutor Chat in Compact Stacked View */}
-                  <div className="flex-grow flex flex-col min-h-0 bg-slate-900 overflow-hidden">
-                    {/* Header with Formula Selector */}
-                    <div className="p-3 border-b border-slate-800 flex flex-col gap-2 bg-slateCustom-950 flex-shrink-0">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <MessageSquare size={14} className={`text-rose-500 ${isFormulaChatLoading ? 'animate-pulse' : ''}`} />
-                          <span className="text-[11px] font-extrabold text-slate-200">실시간 AI 공식 튜터</span>
-                        </div>
-                      </div>
-                      {formulaSubTab === 'formula' && (
-                        <div className="space-y-1">
-                          <select
-                            value={selectedFormulaIdx}
-                            onChange={(e) => handleFormulaSelect(Number(e.target.value))}
-                            className="w-full bg-slateCustom-900 border border-slate-800 focus:border-rose-500/50 text-white text-[11px] rounded-lg px-2 py-1.5 focus:outline-none transition-all cursor-pointer font-bold"
-                          >
-                            <option value={-1}>-- 학습 공식 선택 (선택 안함 가능) --</option>
-                            {formulaQuestions.map((fq, idx) => (
-                              <option key={idx} value={idx}>
-                                Q{idx + 1}. {fq.title || `공식 카드 ${idx + 1}`}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Chat Message History */}
-                    <div 
-                      ref={formulaChatBodyRef}
-                      className="flex-grow overflow-y-auto overflow-x-hidden px-3 pb-3 pt-1.5 md:pr-2 space-y-3.5 scrollbar-none-mobile bg-slate-950 custom-vertical-scrollbar min-h-0"
-                    >
-                      {(selectedFormulaIdx === -1 && formulaChatHistory.length === 0) ? (
-                        <div className="text-center py-8 px-4 opacity-50 flex flex-col items-center justify-center h-full">
-                          <div className="p-2.5 bg-slateCustom-900 border border-slate-800/80 text-rose-500 rounded-xl mb-2 animate-bounce-slow">
-                            <MessageSquare size={20} />
-                          </div>
-                          <p className="text-[11px] text-slate-350 font-bold">공식에 대해 AI 튜터와 논의해 보세요!</p>
-                        </div>
-                      ) : (
-                        <div className="w-full flex flex-col gap-3">
-                          {selectedFormulaIdx !== -1 && (() => {
-                            const formulaStr = formulaQuestions[selectedFormulaIdx]?.formula || '';
-                            const lines = formulaStr.split('\n');
-                            const mathLines = lines.filter(line => {
-                              const trimmed = line.trim();
-                              if (!trimmed) return false;
-                              if (trimmed.startsWith('-') || trimmed.startsWith('—') || trimmed.startsWith('–') || trimmed.startsWith('―') || trimmed.startsWith('*') || trimmed.startsWith('•')) {
-                                return false;
-                              }
-                              if (trimmed.includes(':')) {
-                                return false;
-                              }
-                              if (trimmed.toLowerCase().includes('where') || trimmed.includes('단,') || trimmed.includes('여기서')) {
-                                return false;
-                              }
-                              return true;
-                            });
-                            const formulaOnly = mathLines.join('\n').trim();
-                            
-                            return formulaOnly ? (
-                              <div className="w-full bg-slate-900/40 p-2.5 rounded-lg border border-slate-800/40 text-xs text-slate-200 leading-relaxed text-left overflow-x-auto custom-vertical-scrollbar">
-                                <LatexRenderer 
-                                  text={formulaOnly} 
-                                  katexLoaded={katexLoaded} 
-                                  isMarkdown={true} 
-                                  enableAddFormula={true}
-                                  formulaSource="tutor"
-                                />
-                              </div>
-                            ) : null;
-                          })()}
-
-                          {formulaChatHistory.map((msg, mIdx) => {
-                            const isUser = msg.role === 'user';
-                            return (
-                              <div 
-                                key={mIdx} 
-                                className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} space-y-0.5 ${!isUser ? 'tutor-msg-bubble-container' : ''}`}
-                              >
-                                <span className="text-[9px] text-slate-400 font-bold px-1">
-                                  {isUser ? '수험생' : 'AI 튜터'}
-                                </span>
-                                <div className={`${isUser ? 'max-w-[92%] text-[11px]' : 'max-w-[97%] tutor-response-content text-[13px] sm:text-[14px]'} rounded-xl px-2.5 py-1.5 leading-relaxed select-text break-words ${
-                                  isUser 
-                                    ? 'bg-rose-600 text-white border border-rose-500/20 rounded-tr-none' 
-                                    : 'bg-slateCustom-900/60 border border-slate-800/80 text-slate-200 rounded-tl-none'
-                                }`}>
-                                  {isUser ? (
-                                    <div className="flex flex-col gap-1.5">
-                                      {msg.image && (
-                                        <img 
-                                          src={`data:${msg.image.mimeType};base64,${msg.image.data}`} 
-                                          alt="첨부 이미지" 
-                                          className="max-w-full max-h-36 rounded-lg object-contain border border-rose-500/50 shadow-md cursor-pointer"
-                                          onClick={() => handleOpenImagePreviewModal(`data:${msg.image.mimeType};base64,${msg.image.data}`)}
-                                        />
-                                      )}
-                                      <LatexRenderer text={msg.text} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} formulaSource="tutor" />
-                                    </div>
-                                  ) : (
-                                    <LatexRenderer text={msg.text} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} formulaSource="tutor" />
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {isFormulaChatLoading && (
-                        <div className="flex flex-col items-start space-y-0.5">
-                          <span className="text-[9px] text-slate-400 font-bold px-1">AI 튜터</span>
-                          <div className="bg-slateCustom-900/60 border border-slate-800/80 text-slate-400 rounded-xl rounded-tl-none px-3 py-2 text-[11px] flex items-center gap-1">
-                            <RefreshCw size={10} className="animate-spin text-rose-500" />
-                            <span>생각하는 중...</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Chat Input Area */}
-                    <div className="p-2 border-t border-slate-800 bg-slateCustom-950 flex-shrink-0">
-                      {formulaAttachedImage && (
-                        <div className="mb-1.5 p-1 bg-slateCustom-900 border border-slate-800 rounded-lg flex items-center justify-between gap-1.5 max-w-full">
-                          <div className="flex items-center gap-1.5 overflow-hidden">
-                            <img 
-                              src={`data:${formulaAttachedImage.mimeType};base64,${formulaAttachedImage.data}`} 
-                              alt="첨부 이미지" 
-                              className="w-6 h-6 rounded object-cover border border-slate-700"
-                            />
-                            <span className="text-[9px] text-slate-350 truncate font-mono">
-                              {formulaAttachedImage.name}
-                            </span>
-                          </div>
-                          <button 
-                            type="button"
-                            onClick={handleClearFormulaAttachedImage}
-                            className="text-slate-400 hover:text-white p-0.5 hover:bg-slate-850 rounded-full transition-colors shrink-0"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      )}
-                      <form onSubmit={handleSendFormulaChatMessage} className="flex gap-1.5 items-center">
-                        <input 
-                          type="file"
-                          ref={formulaTutorFileInputRef}
-                          onChange={handleFormulaImageAttachment}
-                          accept="image/*"
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          disabled={isFormulaChatLoading}
-                          onClick={() => formulaTutorFileInputRef.current?.click()}
-                          className="p-2 bg-slateCustom-900 border border-slate-800 hover:border-slate-700 hover:bg-slateCustom-850 text-slate-400 hover:text-white rounded-lg transition-all duration-150 flex items-center justify-center shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-                          title="이미지 첨부"
-                        >
-                          <Image size={13} />
-                        </button>
-                        <textarea
-                          disabled={isFormulaChatLoading}
-                          value={formulaChatInput}
-                          onChange={(e) => {
-                            setFormulaChatInput(e.target.value);
-                            e.target.style.height = 'auto';
-                            e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
-                          }}
-                          onPaste={handleFormulaPasteImage}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              if (isDesktop && !e.shiftKey) {
-                                e.preventDefault();
-                                if ((formulaChatInput.trim() || formulaAttachedImage) && !isFormulaChatLoading) {
-                                  handleSendFormulaChatMessage(e);
-                                }
-                              }
-                            }
-                          }}
-                          placeholder="공식 튜터에게 질문해 보세요..."
-                          rows={1}
-                          className="flex-grow bg-slateCustom-900 border border-slate-800 focus:border-rose-500/50 text-white text-[11px] rounded-lg px-2.5 py-1.5 focus:outline-none placeholder-slate-550 transition-colors disabled:opacity-50 disabled:cursor-not-allowed resize-none overflow-y-auto min-h-[30px] max-h-[120px] leading-normal"
-                        />
-                        <button
-                          type="submit"
-                          disabled={isFormulaChatLoading || (!formulaChatInput.trim() && !formulaAttachedImage)}
-                          className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-800 border border-rose-500/20 text-white text-[11px] font-black rounded-lg transition-all duration-150 active:scale-95 flex items-center justify-center cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:scale-100"
-                        >
-                          <span>보내기</span>
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <>
-                {/* Header with Formula Selector */}
-                <div className="p-3.5 border-b border-slate-800 flex flex-col gap-2.5 bg-slateCustom-950 flex-shrink-0">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <MessageSquare size={16} className={`text-rose-500 ${isFormulaChatLoading ? 'animate-pulse' : ''}`} />
-                      <span className="text-xs font-extrabold text-slate-200">실시간 AI 공식 튜터</span>
-                    </div>
-                    {(!isDesktop) && (
-                      <div className="flex gap-1.5">
-                        <button
-                          onClick={() => {
-                            if (window.confirm("AI 튜터와의 모든 대화 기록을 지우시겠습니까?")) {
-                              saveFormulaChatHistory([]);
-                            }
-                          }}
-                          className="flex items-center gap-1.5 text-[10px] font-black py-1 px-2.5 rounded-lg border border-rose-950/60 bg-rose-950/40 text-rose-300 hover:text-white transition-all cursor-pointer"
-                        >
-                          <span>클린</span>
-                        </button>
-                        <button
-                          onClick={() => {
-                            handleSaveFormulaQuestions(latestFormulaQuestionsRef.current, false);
-                            setShowFormulaExam(false);
-                            setViewMode('dashboard');
-                          }}
-                          className="flex items-center gap-1.5 text-[10px] font-black py-1 px-2.5 rounded-lg border border-slate-800 bg-slateCustom-900/60 text-slate-350 hover:text-white transition-all cursor-pointer"
-                        >
-                          <Calendar size={11} className="text-slate-400" />
-                          <span>오늘의 복습</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Formula Dropdown Selector */}
-                  {formulaSubTab === 'formula' && (
-                    <div className="space-y-1">
-                      <label className="text-[10px] text-slate-400 font-extrabold block">학습 및 질의할 공식 선택:</label>
-                      <select
-                        value={selectedFormulaIdx}
-                        onChange={(e) => handleFormulaSelect(Number(e.target.value))}
-                        className="w-full bg-slateCustom-900 border border-slate-800 focus:border-rose-500/50 text-white text-xs rounded-xl px-2.5 py-1.5 focus:outline-none transition-all cursor-pointer font-bold"
-                      >
-                        <option value={-1}>-- 공식을 선택하세요 --</option>
-                        {formulaQuestions.map((fq, idx) => (
-                          <option key={idx} value={idx}>
-                            Q{idx + 1}. {fq.title || `공식 카드 ${idx + 1}`}
-                          </option>
-                        ))}
-                      </select>
-                      {selectedFormulaIdx !== -1 && (
-                        <button
-                          onClick={() => handleGenerateFormulaProblem(selectedFormulaIdx)}
-                          disabled={isFormulaChatLoading}
-                          className="mt-1.5 w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 hover:border-amber-500/30 transition-all active:scale-98 text-[11px] font-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          <HelpCircle size={11} className="text-amber-400" />
-                          <span>이 공식으로 문제 출제 받기 📝</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Chat Message History */}
-                <div 
-                  ref={formulaChatBodyRef}
-                  className="flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4 pt-1.5 md:pr-2 space-y-4 scrollbar-none-mobile bg-slate-950/20 custom-vertical-scrollbar"
-                >
-                  {(selectedFormulaIdx === -1 && formulaChatHistory.length === 0) ? (
-                    <div className="text-center py-16 px-4 opacity-50 flex flex-col items-center justify-center h-full">
-                      <div className="p-4 bg-slateCustom-900 border border-slate-800/80 text-rose-500 rounded-2xl mb-3 animate-bounce-slow">
-                        <MessageSquare size={32} />
-                      </div>
-                      <p className="text-xs text-slate-300 font-bold">공식에 대해 AI 튜터와 논의해 보세요!</p>
-                      <p className="text-[11px] text-slate-400 mt-1 max-w-[240px] leading-relaxed">
-                        공식을 선택하거나, 공식 선택 없이 자유롭게 AI 공식 튜터와 질문 및 대화를 시작해 보세요.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="w-full flex flex-col gap-4">
-                      {/* Formula display block - always shown at the top! */}
-                      {selectedFormulaIdx !== -1 && (() => {
-                        const formulaStr = formulaQuestions[selectedFormulaIdx]?.formula || '';
-                        const lines = formulaStr.split('\n');
-                        const mathLines = lines.filter(line => {
-                          const trimmed = line.trim();
-                          if (!trimmed) return false;
-                          // Skip lines starting with description bullet points or dashes
-                          if (trimmed.startsWith('-') || trimmed.startsWith('—') || trimmed.startsWith('–') || trimmed.startsWith('―') || trimmed.startsWith('*') || trimmed.startsWith('•')) {
-                            return false;
-                          }
-                          // Skip lines containing variable explanations/symbol definitions (which have colons like "$E$: Elastic Modulus")
-                          if (trimmed.includes(':')) {
-                            return false;
-                          }
-                          // Skip lines containing explanatory keywords
-                          if (trimmed.toLowerCase().includes('where') || trimmed.includes('단,') || trimmed.includes('여기서')) {
-                            return false;
-                          }
-                          return true;
-                        });
-                        const formulaOnly = mathLines.join('\n').trim();
-                        
-                        return formulaOnly ? (
-                          <div className="w-full bg-slate-900/40 p-4 rounded-xl border border-slate-800/40 text-sm text-slate-200 leading-relaxed text-left overflow-x-auto custom-vertical-scrollbar">
-                            <LatexRenderer 
-                              text={formulaOnly} 
-                              katexLoaded={katexLoaded} 
-                              isMarkdown={true} 
-                              enableAddFormula={true}
-                              formulaSource="tutor"
-                            />
-                          </div>
-                        ) : null;
-                      })()}
-
-                      {/* Chat messages list */}
-                      {formulaChatHistory.map((msg, mIdx) => {
-                        const isUser = msg.role === 'user';
-                        return (
-                          <div 
-                            key={mIdx} 
-                            className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} space-y-1 ${!isUser ? 'tutor-msg-bubble-container' : ''}`}
-                          >
-                            <span className="text-[10px] text-slate-400 font-bold px-1">
-                              {isUser ? '수험생' : 'AI 튜터'}
-                            </span>
-                            <div className={`${isUser ? 'max-w-[92%] text-xs' : 'max-w-[97%] tutor-response-content text-[14px] sm:text-[16px]'} rounded-2xl px-3.5 py-2.5 leading-relaxed select-text break-words ${
-                              isUser 
-                                ? 'bg-rose-600 text-white border border-rose-500/20 rounded-tr-none' 
-                                : 'bg-slateCustom-900/60 border border-slate-800/80 text-slate-200 rounded-tl-none'
-                            }`}>
-                              {isUser ? (
-                                <div className="flex flex-col gap-2">
-                                  {msg.image && (
-                                    <img 
-                                      src={`data:${msg.image.mimeType};base64,${msg.image.data}`} 
-                                      alt="첨부 이미지" 
-                                      className="max-w-full max-h-48 rounded-xl object-contain border border-rose-500/50 shadow-md cursor-pointer"
-                                      onClick={() => handleOpenImagePreviewModal(`data:${msg.image.mimeType};base64,${msg.image.data}`)}
-                                    />
-                                  )}
-                                  <LatexRenderer text={msg.text} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} formulaSource="tutor" />
-                                </div>
-                              ) : (
-                                <LatexRenderer text={msg.text} katexLoaded={katexLoaded} isMarkdown={true} enableAddFormula={true} formulaSource="tutor" />
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {isFormulaChatLoading && (
-                    <div className="flex flex-col items-start space-y-1">
-                      <span className="text-[10px] text-slate-400 font-bold px-1">AI 튜터</span>
-                      <div className="bg-slateCustom-900/60 border border-slate-800/80 text-slate-400 rounded-2xl rounded-tl-none px-4 py-3 text-xs flex items-center gap-1.5">
-                        <RefreshCw size={12} className="animate-spin text-rose-500" />
-                        <span>생각하는 중...</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Input Area */}
-                <div className="p-3 border-t border-slate-800 bg-slateCustom-950 flex-shrink-0">
-                  {formulaAttachedImage && (
-                    <div className="mb-2 p-1.5 bg-slateCustom-900 border border-slate-800 rounded-lg flex items-center justify-between gap-2 max-w-full">
-                      <div className="flex items-center gap-2 overflow-hidden">
-                        <img 
-                          src={`data:${formulaAttachedImage.mimeType};base64,${formulaAttachedImage.data}`} 
-                          alt="첨부 이미지" 
-                          className="w-8 h-8 rounded object-cover border border-slate-700"
-                        />
-                        <span className="text-[10px] text-slate-300 truncate font-mono">
-                          {formulaAttachedImage.name}
-                        </span>
-                      </div>
-                      <button 
-                        type="button"
-                        onClick={handleClearFormulaAttachedImage}
-                        className="text-slate-400 hover:text-white p-1 hover:bg-slate-850 rounded-full transition-colors shrink-0"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  )}
-                  <form onSubmit={handleSendFormulaChatMessage} className="flex gap-2 items-center">
-                    <input 
-                      type="file"
-                      ref={formulaTutorFileInputRef}
-                      onChange={handleFormulaImageAttachment}
-                      accept="image/*"
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      disabled={isFormulaChatLoading}
-                      onClick={() => formulaTutorFileInputRef.current?.click()}
-                      className="p-2.5 bg-slateCustom-900 border border-slate-800 hover:border-slate-700 hover:bg-slateCustom-850 text-slate-400 hover:text-white rounded-xl transition-all duration-150 flex items-center justify-center shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-                      title="이미지 첨부"
-                    >
-                      <Image size={15} />
-                    </button>
-                    <textarea
-                      disabled={isFormulaChatLoading}
-                      value={formulaChatInput}
-                      onChange={(e) => {
-                        setFormulaChatInput(e.target.value);
-                        e.target.style.height = 'auto';
-                        e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
-                      }}
-                      onPaste={handleFormulaPasteImage}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          if (isDesktop && !e.shiftKey) {
-                            e.preventDefault();
-                            if ((formulaChatInput.trim() || formulaAttachedImage) && !isFormulaChatLoading) {
-                              handleSendFormulaChatMessage(e);
-                            }
-                          }
-                        }
-                      }}
-                      placeholder={
-                        selectedFormulaIdx === -1 
-                          ? "AI 공식 튜터에게 자유롭게 질문해 보세요..." 
-                          : "공식에 대해 질문해 보세요 (예: 유도과정, 적용조건)..."
-                      }
-                      rows={1}
-                      className="flex-grow bg-slateCustom-900 border border-slate-800 focus:border-rose-500/50 text-white text-xs rounded-xl px-3 py-2.5 focus:outline-none placeholder-slate-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed resize-none overflow-y-auto min-h-[40px] max-h-[120px] leading-relaxed"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isFormulaChatLoading || (!formulaChatInput.trim() && !formulaAttachedImage)}
-                      className="px-4 py-2.5 bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-800 border border-rose-500/20 text-white text-xs font-black rounded-xl transition-all duration-150 active:scale-95 flex items-center justify-center cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:scale-100"
-                    >
-                      <span>보내기</span>
-                    </button>
-                  </form>
-                </div>
-                </>
-              )}
-              </div>
-
-          </div>
-        </div>
+        <ChunkErrorBoundary fullScreen onClose={() => setShowFormulaExam(false)}>
+          <React.Suspense fallback={FULL_SCREEN_FALLBACK}>
+            <FormulaExamModal
+              acronymKeywordInputs={acronymKeywordInputs}
+              activeEditAcronymCell={activeEditAcronymCell}
+              activeEditCell={activeEditCell}
+              editingAcronymId={editingAcronymId}
+              editingAcronymText={editingAcronymText}
+              editingAcronymValue={editingAcronymValue}
+              editingCellValue={editingCellValue}
+              editingFormulaIdx={editingFormulaIdx}
+              editingFormulaText={editingFormulaText}
+              editingOverviewId={editingOverviewId}
+              editingOverviewText={editingOverviewText}
+              editingTableIdx={editingTableIdx}
+              editingTableText={editingTableText}
+              editingTipIdx={editingTipIdx}
+              editingTipText={editingTipText}
+              expandedAcronymIds={expandedAcronymIds}
+              expandedOverviewIds={expandedOverviewIds}
+              expandedTableIds={expandedTableIds}
+              forceSaveActiveSessions={forceSaveActiveSessions}
+              formulaAcronyms={formulaAcronyms}
+              formulaAttachedImage={formulaAttachedImage}
+              formulaBodyRef={formulaBodyRef}
+              formulaChatBodyRef={formulaChatBodyRef}
+              formulaChatHistory={formulaChatHistory}
+              formulaChatInput={formulaChatInput}
+              formulaImages={formulaImages}
+              formulaInputRevealed={formulaInputRevealed}
+              formulaMobileTab={formulaMobileTab}
+              formulaOverviews={formulaOverviews}
+              formulaPull={formulaPull}
+              formulaQuestions={formulaQuestions}
+              formulaRefreshing={formulaRefreshing}
+              formulaRevealed={formulaRevealed}
+              formulaSearchQuery={formulaSearchQuery}
+              formulaSplitContainerRef={formulaSplitContainerRef}
+              formulaSubTab={formulaSubTab}
+              formulaTables={formulaTables}
+              formulaTouchStartY={formulaTouchStartY}
+              formulaTutorFileInputRef={formulaTutorFileInputRef}
+              generatingSlideTopicIds={generatingSlideTopicIds}
+              getAcronymRows={getAcronymRows}
+              handleAcronymPromptRequest={handleAcronymPromptRequest}
+              handleAddAcronymKeyword={handleAddAcronymKeyword}
+              handleAddAcronymRow={handleAddAcronymRow}
+              handleAddColumn={handleAddColumn}
+              handleAddRow={handleAddRow}
+              handleClearFormulaAttachedImage={handleClearFormulaAttachedImage}
+              handleDeleteAcronymCard={handleDeleteAcronymCard}
+              handleDeleteAcronymRow={handleDeleteAcronymRow}
+              handleDeleteColumn={handleDeleteColumn}
+              handleDeriveFormula={handleDeriveFormula}
+              handleFormulaImageAttachment={handleFormulaImageAttachment}
+              handleFormulaPasteImage={handleFormulaPasteImage}
+              handleFormulaSelect={handleFormulaSelect}
+              handleGenerateFormulaProblem={handleGenerateFormulaProblem}
+              handleMoveAcronymRow={handleMoveAcronymRow}
+              handleMoveColumn={handleMoveColumn}
+              handleMoveRow={handleMoveRow}
+              handleOpenAnswerSheet={handleOpenAnswerSheet}
+              handleOpenExam={handleOpenExam}
+              handleOpenImagePreviewModal={handleOpenImagePreviewModal}
+              handleOpenLastActiveReview={handleOpenLastActiveReview}
+              handleOpenOriginalReport={handleOpenOriginalReport}
+              handleOpenTopicSlides={handleOpenTopicSlides}
+              handleOptimizeAcronym={handleOptimizeAcronym}
+              handleOverviewPromptRequest={handleOverviewPromptRequest}
+              handleRecommendKeywordClick={handleRecommendKeywordClick}
+              handleRefreshFormula={handleRefreshFormula}
+              handleRefreshOverview={handleRefreshOverview}
+              handleRegenerateAcronym={handleRegenerateAcronym}
+              handleRegenerateTable={handleRegenerateTable}
+              handleSaveFormulaAcronyms={handleSaveFormulaAcronyms}
+              handleSaveFormulaImages={handleSaveFormulaImages}
+              handleSaveFormulaOverviews={handleSaveFormulaOverviews}
+              handleSaveFormulaQuestions={handleSaveFormulaQuestions}
+              handleSaveFormulaTables={handleSaveFormulaTables}
+              handleScrollFormula={handleScrollFormula}
+              handleSendFormulaChatMessage={handleSendFormulaChatMessage}
+              handleSwipeTouchEnd={handleSwipeTouchEnd}
+              handleSwipeTouchStart={handleSwipeTouchStart}
+              handleTogglePreferredModel={handleTogglePreferredModel}
+              handleUpdateAcronymRowCell={handleUpdateAcronymRowCell}
+              handleUpdateAcronymSentence={handleUpdateAcronymSentence}
+              isDesktop={isDesktop}
+              isDesktopNavOpen={isDesktopNavOpen}
+              isFormulaChatLoading={isFormulaChatLoading}
+              isMobileLandscape={isMobileLandscape}
+              isTabletScreen={isTabletScreen}
+              katexLoaded={katexLoaded}
+              lastActiveReview={lastActiveReview}
+              latestFormulaQuestionsRef={latestFormulaQuestionsRef}
+              loadFormulaAcronyms={loadFormulaAcronyms}
+              loadFormulaOverviews={loadFormulaOverviews}
+              loadFormulaQuestions={loadFormulaQuestions}
+              loadFormulaTables={loadFormulaTables}
+              loadingFormula={loadingFormula}
+              loadingFormulaAcronyms={loadingFormulaAcronyms}
+              loadingFormulaOverviews={loadingFormulaOverviews}
+              loadingFormulaTables={loadingFormulaTables}
+              lockedAcronymIds={lockedAcronymIds}
+              lockedOverviewIds={lockedOverviewIds}
+              lockedTableIds={lockedTableIds}
+              quizBodyRef={quizBodyRef}
+              refreshingFormulaIdx={refreshingFormulaIdx}
+              saveFormulaChatHistory={saveFormulaChatHistory}
+              savedFormulaScroll={savedFormulaScroll}
+              savedQuizScroll={savedQuizScroll}
+              scrollToFormulaCard={scrollToFormulaCard}
+              selectedFormulaIdx={selectedFormulaIdx}
+              selectedTopic={selectedTopic}
+              setAcronymKeywordInputs={setAcronymKeywordInputs}
+              setActiveEditAcronymCell={setActiveEditAcronymCell}
+              setActiveEditCell={setActiveEditCell}
+              setEditingAcronymId={setEditingAcronymId}
+              setEditingAcronymText={setEditingAcronymText}
+              setEditingAcronymValue={setEditingAcronymValue}
+              setEditingCellValue={setEditingCellValue}
+              setEditingFormulaIdx={setEditingFormulaIdx}
+              setEditingFormulaText={setEditingFormulaText}
+              setEditingOverviewId={setEditingOverviewId}
+              setEditingOverviewText={setEditingOverviewText}
+              setEditingTableIdx={setEditingTableIdx}
+              setEditingTableText={setEditingTableText}
+              setEditingTipIdx={setEditingTipIdx}
+              setEditingTipText={setEditingTipText}
+              setExpandedAcronymIds={setExpandedAcronymIds}
+              setExpandedOverviewIds={setExpandedOverviewIds}
+              setExpandedTableIds={setExpandedTableIds}
+              setFormulaAcronyms={setFormulaAcronyms}
+              setFormulaChatInput={setFormulaChatInput}
+              setFormulaImages={setFormulaImages}
+              setFormulaInputRevealed={setFormulaInputRevealed}
+              setFormulaMobileTab={setFormulaMobileTab}
+              setFormulaOverviews={setFormulaOverviews}
+              setFormulaPull={setFormulaPull}
+              setFormulaQuestions={setFormulaQuestions}
+              setFormulaRefreshing={setFormulaRefreshing}
+              setFormulaRevealed={setFormulaRevealed}
+              setFormulaSearchQuery={setFormulaSearchQuery}
+              setFormulaSubTab={setFormulaSubTab}
+              setFormulaTables={setFormulaTables}
+              setLockedAcronymIds={setLockedAcronymIds}
+              setLockedOverviewIds={setLockedOverviewIds}
+              setLockedTableIds={setLockedTableIds}
+              setQuizPopupItem={setQuizPopupItem}
+              setQuizPopupType={setQuizPopupType}
+              setSelectedTopic={setSelectedTopic}
+              setShowAnswerSheet={setShowAnswerSheet}
+              setShowExam={setShowExam}
+              setShowFormulaExam={setShowFormulaExam}
+              setShowMemoryTypeSelectPopup={setShowMemoryTypeSelectPopup}
+              setShowTheoryExam={setShowTheoryExam}
+              setViewMode={setViewMode}
+              showFloatingCalculator={showFloatingCalculator}
+              showFormulaExam={showFormulaExam}
+              showMemoryTypeSelectPopup={showMemoryTypeSelectPopup}
+              showNotification={showNotification}
+              startResize={startResize}
+              tableRegeneratingIds={tableRegeneratingIds}
+              tabletNavHidden={tabletNavHidden}
+              toggleOrFocusCalculator={toggleOrFocusCalculator}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
 
-      <AnswerSheetModal
+      {showAnswerSheet && (
+        <ChunkErrorBoundary fullScreen onClose={() => setShowAnswerSheet(false)}>
+          <React.Suspense fallback={FULL_SCREEN_FALLBACK}>
+            <AnswerSheetModal
         answersheetAutoExtractedTitleRef={answersheetAutoExtractedTitleRef}
         answersheetBodyRef={answersheetBodyRef}
         answersheetDragActive={answersheetDragActive}
@@ -22821,7 +16697,10 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
         tabletNavHidden={tabletNavHidden}
         toggleOrFocusCalculator={toggleOrFocusCalculator}
         uploadingAnswersheetPdf={uploadingAnswersheetPdf}
-      />
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
+      )}
       {/* Floating Vertical Navigation - Left Center (Desktop Only, Rendered at end for DOM order stacking context safety) */}
       {(isDesktop || (!(showFormulaExam || showExam || showTheoryExam || showAnswerSheet) && !isModalOpen)) && (
         <>
@@ -23167,18 +17046,25 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
         />
       )}
 
-      <React.Suspense fallback={null}>
-        <FloatingCalculator 
-          isVisible={isFloatingCalcOpen} 
-          onClose={handleCloseFloatingCalculator} 
-        />
-      </React.Suspense>
+      {(hasOpenedCalcRef.current || isFloatingCalcOpen) && (
+        <ChunkErrorBoundary isOpen={isFloatingCalcOpen} onClose={handleCloseFloatingCalculator}>
+          <React.Suspense fallback={null}>
+            <FloatingCalculator
+              isVisible={isFloatingCalcOpen}
+              onClose={handleCloseFloatingCalculator}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
+      )}
 
-      <React.Suspense fallback={null}>
-        <FloatingMemorization
-          isVisible={isFloatingMemoOpen}
-          onClose={handleCloseFloatingMemorization}
-          focusedQuestion={isFloatingMemoOpen ? focusedQuestion : null}
+      {(hasOpenedMemorizationRef.current || isFloatingMemoOpen) && (
+        <ChunkErrorBoundary isOpen={isFloatingMemoOpen} onClose={handleCloseFloatingMemorization}>
+          <React.Suspense fallback={null}>
+            <FloatingMemorization
+              isVisible={isFloatingMemoOpen}
+              onClose={handleCloseFloatingMemorization}
+              focusedQuestion={isFloatingMemoOpen ? focusedQuestion : null}
+              pendingMemoSelectIdRef={pendingMemoSelectIdRef}
           formulaTables={formulaTables}
           setFormulaTables={setFormulaTables}
           loadingFormulaTables={loadingFormulaTables}
@@ -23218,942 +17104,92 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
           isDesktop={isDesktop}
           handleRegenerateTable={handleRegenerateTable}
           tableRegeneratingIds={tableRegeneratingIds}
-        />
-      </React.Suspense>
-
-      {/* Drag Selection AI Tutor Popup */}
-      {selectionPopup.show && (
-        <div
-          id="drag-ai-popup"
-          style={{
-            position: 'fixed',
-            left: `${selectionPopup.x}px`,
-            top: `${selectionPopup.y}px`,
-            zIndex: 100050,
-            animation: 'dragPopupFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards'
-          }}
-          className="w-[calc(100vw-32px)] sm:w-[320px] bg-slate-900/95 border border-white/20 rounded-2xl shadow-2xl p-3.5 backdrop-blur-md flex flex-col gap-2.5 font-sans select-none"
-        >
-          <style>{`
-            @keyframes dragPopupFadeIn {
-              from {
-                opacity: 0;
-                transform: translateY(8px) scale(0.95);
-                pointer-events: none;
-              }
-              99% {
-                pointer-events: none;
-              }
-              to {
-                opacity: 1;
-                transform: translateY(0) scale(1);
-                pointer-events: auto;
-              }
-            }
-          `}</style>
-          
-          {/* Header */}
-          <div 
-            onMouseDown={handlePopupDragStart}
-            onTouchStart={handlePopupDragStart}
-            className="flex items-center justify-between text-[11px] font-black text-rose-400 select-none cursor-grab active:cursor-grabbing"
-          >
-            <span className="flex items-center gap-1.5">
-              💬 AI 튜터 질문하기
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(selectionPopup.text);
-                    showNotification('대상 문구가 복사되었습니다.', 'success');
-                  } catch (err) {
-                    showNotification('복사에 실패했습니다.', 'warning');
-                  }
-                }}
-                className="text-slate-400 hover:text-slate-100 text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full hover:bg-slate-800 transition-all cursor-pointer border-none bg-transparent"
-                title="대상 문구 복사"
-              >
-                <Copy size={11} />
-              </button>
-              <button
-                onClick={() => setSelectionPopup(prev => ({ ...prev, show: false }))}
-                className="text-slate-400 hover:text-slate-100 text-xs font-bold w-5 h-5 flex items-center justify-center rounded-full hover:bg-slate-800 transition-all cursor-pointer border-none bg-transparent"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-
-          {/* Table Context Breadcrumb Badge */}
-          {selectionPopup.tableContext && (selectionPopup.tableContext.colHeader || selectionPopup.tableContext.rowHeader) && (
-            <div className="text-[10.5px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-2.5 py-1 font-bold flex items-center gap-1 flex-wrap shadow-sm">
-              <span className="text-amber-400/80 font-black">📌</span>
-              {selectionPopup.tableContext.tableTitle && (
-                <span className="text-slate-300 font-semibold">{selectionPopup.tableContext.tableTitle} &gt;</span>
-              )}
-              {selectionPopup.tableContext.colHeader && (
-                <span className="text-amber-300 font-extrabold">[{selectionPopup.tableContext.colHeader}]</span>
-              )}
-              {selectionPopup.tableContext.colHeader && selectionPopup.tableContext.rowHeader && (
-                <span className="text-slate-500 font-bold">/</span>
-              )}
-              {selectionPopup.tableContext.rowHeader && (
-                <span className="text-amber-300 font-extrabold">[{selectionPopup.tableContext.rowHeader}]</span>
-              )}
-            </div>
-          )}
-
-          {/* Selected Text Preview */}
-          <div className="text-[11px] text-slate-300 bg-slateCustom-950/60 border border-slate-800/80 rounded-xl px-2.5 py-2 max-h-[50px] overflow-y-auto leading-relaxed select-none font-medium custom-vertical-scrollbar">
-            <span className="text-slate-400 font-extrabold mr-1">대상 문구:</span>
-            "{selectionPopup.text}"
-          </div>
-
-          {/* Quick Preset Buttons (Preset 1 + 3) */}
-          <div className="grid grid-cols-4 gap-1 w-full pt-0.5 select-none">
-            <button
-              onClick={() => handleDragAiSubmit("이 항목의 핵심 역학적/공학적 거동 원리를 초보자도 이해하기 쉽게 직관적으로 설명해줘.")}
-              className="py-1 px-1 bg-slate-800/80 hover:bg-slate-700/80 text-amber-400 border border-amber-500/25 text-[10px] font-black rounded-lg transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-0.5"
-              title="원리/메커니즘 쉽게 설명"
-            >
-              💡 메커니즘
-            </button>
-            <button
-              onClick={() => handleDragAiSubmit("기술사 서술형 답안지에 이 항목을 녹여 쓸 때의 핵심 득점 키워드와 기술사 서술 팁을 알려줘.")}
-              className="py-1 px-1 bg-slate-800/80 hover:bg-slate-700/80 text-sky-400 border border-sky-500/25 text-[10px] font-black rounded-lg transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-0.5"
-              title="기술사 답안 서술 팁"
-            >
-              📝 답안서술
-            </button>
-            <button
-              onClick={() => handleDragAiSubmit("이 항목의 핵심 개념을 안 헷갈리고 오래 기억할 수 있는 암기법을 알려줘.")}
-              className="py-1 px-1 bg-slate-800/80 hover:bg-slate-700/80 text-emerald-400 border border-emerald-500/25 text-[10px] font-black rounded-lg transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-0.5"
-              title="두문자/암기법 팁"
-            >
-              🧠 암기팁
-            </button>
-            <button
-              onClick={() => handleDragAiSubmit("이 항목과 표 내 인접 열/행 상응 항목 간의 결정적 역학적/시공적 차이점을 비교해줘.")}
-              className="py-1 px-1 bg-slate-800/80 hover:bg-slate-700/80 text-rose-400 border border-rose-500/25 text-[10px] font-black rounded-lg transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-0.5"
-              title="상응 항목과의 대조 비교"
-            >
-              ⚖️ 대조비교
-            </button>
-          </div>
-
-          {/* Input & Submit */}
-          <div className="flex gap-1.5 items-center">
-            <input
-              type="text"
-              value={selectionPopup.question}
-              onChange={(e) => setSelectionPopup(prev => ({ ...prev, question: e.target.value }))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  handleDragAiSubmit();
-                }
-              }}
-              placeholder="질문 입력..."
-              className="flex-1 min-w-[90px] bg-slateCustom-950 border border-slate-850 focus:border-rose-500/50 text-white text-xs rounded-xl px-2 py-2 focus:outline-none transition-all font-bold placeholder-slate-500"
             />
-            <button
-              onClick={() => handleDragAiSubmit("이 문구의 핵심 개념을 지반공학 기술사 관점에서 초보자도 바로 이해할 수 있게 직관적이고 알기 쉽게 쉽게 설명해줘.")}
-              className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 text-xs font-black rounded-xl transition-all cursor-pointer active:scale-95 flex-shrink-0 shadow-sm"
-              title="초보자도 알기 쉽게 직관적 설명 요청"
-            >
-              직관
-            </button>
-            <button
-              onClick={() => handleDragAiSubmit()}
-              className="px-3.5 py-2 bg-gradient-to-r from-violet-600 to-rose-600 hover:from-violet-500 hover:to-rose-500 text-white text-xs font-extrabold rounded-xl transition-all cursor-pointer active:scale-95 shadow-md border-none flex-shrink-0"
-            >
-              전송
-            </button>
-          </div>
-        </div>
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
 
-      {/* Real-time Global AI Tutor Popup Modal */}
-      {isRealTimeTutorOpen && (
-        <div
-          id="realtime-ai-tutor"
-          onDragOver={handleRealTimeDragOver}
-          onDrop={handleRealTimeDrop}
-          style={(!isDesktop) ? {
-            position: 'fixed',
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: 0,
-            zIndex: (showLockscreenQuiz || showTopicSlideModal) ? 10000002 : 99999,
-            display: 'flex',
-            flexDirection: 'column',
-          } : {
-            position: 'fixed',
-            left: 'var(--realtime-tutor-x)',
-            top: 'var(--realtime-tutor-y)',
-            width: 'var(--realtime-tutor-w)',
-            height: 'var(--realtime-tutor-h)',
-            zIndex: (showLockscreenQuiz || showTopicSlideModal) ? 10000002 : 99999,
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-          className={`bg-slate-900/95 shadow-2xl backdrop-blur-md font-sans overflow-hidden select-none animate-dragPopupFadeIn ${
-            (!isDesktop) ? '' : 'border border-white/20 rounded-2xl'
-          }`}
-        >
-          {/* Header */}
-          <div
-            onMouseDown={(!isDesktop) ? undefined : handleRealTimeMoveStart}
-            onTouchStart={(!isDesktop) ? undefined : handleRealTimeMoveStart}
-            className="flex items-center justify-between px-4 py-3 bg-slate-800/80 border-b border-slate-700/50 cursor-grab active:cursor-grabbing select-none"
-          >
-            <div className="flex items-center gap-2">
-              <span className="text-base select-none leading-none">🤖</span>
-              <span className="text-sm md:text-base font-extrabold text-white" style={{ fontSize: isDesktop ? '16px' : '14px' }}>실시간 AI 튜터</span>
-            </div>
-            <div className="flex items-center gap-1">
-              {/* Reset Chat History */}
-              {realTimeChatHistory.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (window.confirm('대화 기록을 모두 초기화하시겠습니까?')) {
-                      setRealTimeChatHistory([]);
-                      localStorage.removeItem('anti_realtime_chat_history');
-                    }
-                  }}
-                  className="p-1 hover:bg-slate-700/60 text-slate-400 hover:text-rose-400 rounded-lg transition-colors cursor-pointer border-none bg-transparent"
-                  title="대화 기록 초기화"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-              {/* Close Button */}
-              <button
-                type="button"
-                onClick={() => setIsRealTimeTutorOpen(false)}
-                className="p-1 hover:bg-slate-700/60 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer border-none bg-transparent"
-              >
-                <X size={15} />
-              </button>
-            </div>
-          </div>
-
-          {/* Chat Messages */}
-          <div
-            ref={realTimeChatBodyRef}
-            className="flex-grow overflow-y-auto overflow-x-hidden p-4 flex flex-col gap-3.5 select-text scrollbar-thin w-full max-w-full min-w-0"
-            style={{ scrollbarWidth: 'thin' }}
-            onScroll={handleRealTimeChatScroll}
-          >
-            {realTimeChatHistory.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full text-center p-6 gap-3 select-none">
-                <div className="p-4 bg-slate-800/60 rounded-3xl text-3xl animate-bounce">🤖</div>
-                <div className="text-sm md:text-base font-extrabold text-slate-200" style={{ fontSize: isDesktop ? '16px' : '14px' }}>반갑습니다! 실시간 AI 튜터입니다.</div>
-                <div className="text-xs md:text-sm text-slate-400 max-w-[280px] leading-relaxed" style={{ fontSize: isDesktop ? '16px' : '14px' }}>
-                  Spaced Repetition 복습 스케줄러를 학습하며 생기는 이론적인 질문, 학습 팁 등 어떤 것이든 편하게 여쭤보세요! 👦👧
-                </div>
-              </div>
-            ) : (
-              realTimeChatHistory.map((msg, i) => (
-                <div
-                  key={i}
-                  className={`flex flex-col gap-1 min-w-0 max-w-full ${msg.role === 'user' ? 'max-w-[85%] self-end items-end' : 'max-w-[98%] self-start items-start w-full tutor-msg-bubble-container'}`}
-                >
-                  {msg.role === 'user' ? (
-                    <>
-                      {msg.image && (
-                        <div className="rounded-xl overflow-hidden border border-slate-700/60 max-w-[150px] mb-1">
-                          <img src={`data:${msg.image.mimeType};base64,${msg.image.data}`} alt="attachment" className="w-full h-auto" />
-                        </div>
-                      )}
-                      <div 
-                        className="px-3.5 py-2 bg-indigo-600 text-white rounded-2xl rounded-tr-none text-sm md:text-base font-semibold leading-relaxed break-words shadow-sm max-w-full overflow-hidden whitespace-pre-wrap"
-                        style={{ fontSize: isDesktop ? '16px' : '14px' }}
-                      >
-                        {msg.text?.includes('$') ? (
-                          <LatexRenderer 
-                            text={msg.text} 
-                            katexLoaded={katexLoaded} 
-                            isMarkdown={false} 
-                            enableAddFormula={false} 
-                          />
-                        ) : (
-                          msg.text
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <div 
-                      className="px-3.5 py-2 bg-slate-800 text-slate-100 border border-slate-700/40 rounded-2xl rounded-tl-none text-sm md:text-base font-medium leading-relaxed break-words shadow-sm w-full min-w-0 overflow-hidden"
-                      style={{ fontSize: isDesktop ? '16px' : '14px' }}
-                    >
-                      <LatexRenderer 
-                        text={msg.text} 
-                        katexLoaded={katexLoaded} 
-                        isMarkdown={true} 
-                        enableAddFormula={true} 
-                        formulaSource="tutor" 
-                        isRealTimeTutor={true} 
-                      />
-                      <div className="flex items-center gap-2 mt-2 pt-2 border-t border-slate-700/50">
-                        {(() => {
-                          const queryMsg = realTimeChatHistory[i - 1]?.text || selectedTopic?.title || 'AI 튜터 학습 토픽';
-                          const cleanQueryTitle = queryMsg.split('\n')[0].replace(/[#*`]/g, '').trim().slice(0, 30);
-                          const isSlideGen = !!generatingSlideTopicIds[cleanQueryTitle] || (selectedTopic && !!generatingSlideTopicIds[String(selectedTopic.id)]);
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleStartSlideGeneration(cleanQueryTitle, cleanQueryTitle, msg.text);
-                              }}
-                              className={`flex items-center gap-1.5 px-2.5 py-1 ${
-                                isSlideGen 
-                                  ? 'bg-amber-500/30 text-amber-200 border-amber-400 animate-pulse' 
-                                  : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30 hover:border-amber-400/50'
-                              } border rounded-lg text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95`}
-                              title="이 AI 튜터 답변 내용으로 5장 PPT 슬라이드 덱 생성하기"
-                            >
-                              {isSlideGen ? (
-                                <RefreshCw size={12} className="text-amber-400 animate-spin" />
-                              ) : (
-                                <Presentation size={12} className="text-amber-400" />
-                              )}
-                              <span>{isSlideGen ? 'PPT ⏳작성중' : '이 답변으로 PPT 만들기'}</span>
-                            </button>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-
-            {isRealTimeChatLoading && (
-              <div 
-                className="self-start flex items-center gap-2 bg-slate-800/50 border border-slate-700/30 px-3.5 py-2 rounded-2xl rounded-tl-none text-xs md:text-base text-slate-400 font-medium"
-                style={{ fontSize: isDesktop ? '16px' : '14px' }}
-              >
-                <span className="flex gap-1">
-                  <span className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
-                  <span className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
-                  <span className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
-                </span>
-                <span>답변을 생성하고 있습니다...</span>
-              </div>
-            )}
-          </div>
-
-          {/* Footer Input Area */}
-          <form
-            onSubmit={handleSendRealTimeMessage}
-            className="p-3 bg-slate-800/40 border-t border-slate-700/40 flex flex-col gap-2 flex-shrink-0"
-          >
-            {realTimeAttachedImage && (
-              <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700/50 p-1.5 rounded-xl self-start">
-                <img
-                  src={`data:${realTimeAttachedImage.mimeType};base64,${realTimeAttachedImage.data}`}
-                  alt="preview"
-                  className="w-8 h-8 rounded object-cover"
-                />
-                <span className="text-[10px] text-slate-300 truncate max-w-[120px] font-bold">{realTimeAttachedImage.name}</span>
-                <button
-                  type="button"
-                  onClick={handleClearRealTimeAttachedImage}
-                  className="text-[10px] text-rose-400 hover:text-rose-300 font-bold border-none bg-transparent cursor-pointer ml-1"
-                >
-                  ✕
-                </button>
-              </div>
-            )}
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => realTimeFileInputRef.current?.click()}
-                disabled={isRealTimeChatLoading}
-                className="w-8 h-8 hover:bg-slate-700/50 text-slate-400 hover:text-slate-200 rounded-xl flex items-center justify-center transition-all cursor-pointer active:scale-95 flex-shrink-0 border-none bg-transparent"
-                title="이미지 첨부"
-              >
-                <Paperclip size={14} />
-              </button>
-              <input
-                type="file"
-                ref={realTimeFileInputRef}
-                onChange={handleRealTimeImageAttachment}
-                accept="image/*"
-                className="hidden"
-              />
-
-              <textarea
-                ref={realTimeTutorInputRef}
-                value={realTimeTutorInput}
-                onChange={(e) => {
-                  setRealTimeTutorInput(e.target.value);
-                  e.target.style.height = 'auto';
-                  e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
-                }}
-                onPaste={handleRealTimePasteImage}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    if (isDesktop && !e.shiftKey) {
-                      e.preventDefault();
-                      if ((realTimeTutorInput.trim() || realTimeAttachedImage) && !isRealTimeChatLoading) {
-                        handleSendRealTimeMessage(e);
-                      }
-                    }
-                  }
-                }}
-                disabled={isRealTimeChatLoading}
-                placeholder="실시간 튜터에게 질문하기..."
-                rows={1}
-                className="flex-grow bg-slate-950 border border-slate-800 focus:border-brand-500/80 text-white text-sm md:text-base rounded-xl px-3 py-2 focus:outline-none transition-all placeholder-slate-500 resize-none overflow-y-auto min-h-[40px] max-h-[120px] leading-relaxed"
-                style={{ fontSize: isDesktop ? '16px' : '14px' }}
-              />
-
-              <button
-                type="submit"
-                disabled={(!realTimeTutorInput.trim() && !realTimeAttachedImage) || isRealTimeChatLoading}
-                className="w-8 h-8 bg-gradient-to-tr from-brand-600 to-indigo-500 hover:from-brand-500 hover:to-indigo-400 text-white rounded-xl flex items-center justify-center transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer active:scale-95 flex-shrink-0 border-none"
-              >
-                <Send size={13} />
-              </button>
-            </div>
-          </form>
-
-          {/* Resize Handle */}
-          {(isDesktop) && (
-            <div
-              onMouseDown={handleRealTimeResizeStart}
-              onTouchStart={handleRealTimeResizeStart}
-              className="absolute bottom-0 right-0 w-5 h-5 cursor-se-resize flex items-end justify-end p-0.5 select-none"
-              style={{ zIndex: 100000 }}
-            >
-              <svg width="10" height="10" viewBox="0 0 10 10" className="text-slate-500 hover:text-slate-300 transition-colors">
-                <path d="M10,0 L0,10 M10,3 L3,10 M10,6 L6,10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </svg>
-            </div>
-          )}
-        </div>
+      {(selectionPopup.show || isRealTimeTutorOpen) && (
+        <ChunkErrorBoundary isOpen={Boolean(selectionPopup.show || isRealTimeTutorOpen)} onClose={() => { setSelectionPopup(prev => ({ ...prev, show: false })); setIsRealTimeTutorOpen(false); }}>
+          <React.Suspense fallback={null}>
+            <GlobalTutorPopups
+              generatingSlideTopicIds={generatingSlideTopicIds}
+              handleClearRealTimeAttachedImage={handleClearRealTimeAttachedImage}
+              handleDragAiSubmit={handleDragAiSubmit}
+              handlePopupDragStart={handlePopupDragStart}
+              handleRealTimeChatScroll={handleRealTimeChatScroll}
+              handleRealTimeDragOver={handleRealTimeDragOver}
+              handleRealTimeDrop={handleRealTimeDrop}
+              handleRealTimeImageAttachment={handleRealTimeImageAttachment}
+              handleRealTimeMoveStart={handleRealTimeMoveStart}
+              handleRealTimePasteImage={handleRealTimePasteImage}
+              handleRealTimeResizeStart={handleRealTimeResizeStart}
+              handleSendRealTimeMessage={handleSendRealTimeMessage}
+              handleStartSlideGeneration={handleStartSlideGeneration}
+              isDesktop={isDesktop}
+              isRealTimeChatLoading={isRealTimeChatLoading}
+              isRealTimeTutorOpen={isRealTimeTutorOpen}
+              katexLoaded={katexLoaded}
+              onConsumeRealTimeTutorFocus={handleConsumeRealTimeTutorFocus}
+              realTimeAttachedImage={realTimeAttachedImage}
+              realTimeChatBodyRef={realTimeChatBodyRef}
+              realTimeChatHistory={realTimeChatHistory}
+              realTimeFileInputRef={realTimeFileInputRef}
+              realTimeTutorFocusReq={realTimeTutorFocusReq}
+              realTimeTutorInput={realTimeTutorInput}
+              realTimeTutorInputRef={realTimeTutorInputRef}
+              scrollToLastTutorResponse={scrollToLastTutorResponse}
+              selectedTopic={selectedTopic}
+              selectionPopup={selectionPopup}
+              setIsRealTimeTutorOpen={setIsRealTimeTutorOpen}
+              setRealTimeChatHistory={setRealTimeChatHistory}
+              setRealTimeTutorInput={setRealTimeTutorInput}
+              setSelectionPopup={setSelectionPopup}
+              showLockscreenQuiz={showLockscreenQuiz}
+              showNotification={showNotification}
+              showTopicSlideModal={showTopicSlideModal}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
 
-      {/* Table Export Confirmation Modal */}
-      {tableConfirmTarget && (
-        <div className="fixed inset-0 bg-slateCustom-950/80 backdrop-blur-sm z-[200150] flex items-center justify-center p-4 animate-fade-in select-none">
-          <div className="bg-slateCustom-900 border border-white/20 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.6)] animate-scale-up">
-            <div className="flex items-center gap-3 text-rose-400">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3h18v18H3Z"></path><path d="M21 9H3"></path><path d="M21 15H3"></path><path d="M12 3v18"></path></svg>
-              <h3 className="text-lg font-black text-white">필수암기 표로 내보내기</h3>
-            </div>
-            
-            <p className="text-xs text-slate-400 leading-relaxed">
-              이 비교표를 필수암기(구 필수공식) '표' 서브 탭으로 저장하여 언제든 간편하게 복습하실 수 있습니다. 저장할 표의 제목을 지정해 주세요.
-            </p>
-
-            {tableConfirmTarget.isLoading ? (
-              <div className="flex flex-col items-center justify-center py-8 space-y-4 animate-pulse">
-                <RefreshCw className="animate-spin text-rose-500" size={28} />
-                <div className="space-y-1 text-center">
-                  <p className="text-sm font-black text-white">AI가 표 제목과 내용을 정제하는 중...</p>
-                  <p className="text-[10px] text-slate-400 font-bold leading-relaxed">
-                    실시간 AI 튜터창의 대화 맥락과 주제를 분석하여<br />
-                    표의 명칭을 명확히 하고, 내용을 최적화하고 있습니다.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-slate-400">표 제목</label>
-                  <input
-                    type="text"
-                    value={tableConfirmTarget.title}
-                    onChange={(e) => setTableConfirmTarget(prev => ({ ...prev, title: e.target.value }))}
-                    className="w-full bg-slate-950 border border-slate-700/60 focus:border-rose-500 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none transition-all font-bold"
-                    placeholder="비교표 제목을 입력하세요"
-                  />
-                  <p className="text-[9px] text-emerald-450 font-bold flex items-center gap-1 select-none">
-                    ✨ AI가 실시간 튜터 대화 맥락에 기반해 표 제목과 내용을 최적화했습니다.
-                  </p>
-                </div>
-
-                <div className="flex gap-2 pt-2">
-                  <button
-                    onClick={() => setTableConfirmTarget(null)}
-                    className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-350 font-black rounded-xl text-xs transition-all border border-slate-700/60 cursor-pointer active:scale-95"
-                  >
-                    취소
-                  </button>
-                  <button
-                    onClick={handleConfirmTableExport}
-                    className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-black rounded-xl text-xs transition-all cursor-pointer active:scale-95 shadow-md shadow-rose-600/20 border border-rose-500/30"
-                  >
-                    내보내기
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+      {(tableConfirmTarget || acronymConfirmTarget || showAcronymPromptModal || activeAnswerPopupData) && (
+        <ChunkErrorBoundary onClose={() => { setTableConfirmTarget(null); setAcronymConfirmTarget(null); setShowAcronymPromptModal(false); setActiveAnswerPopupData(null); }}>
+          <React.Suspense fallback={null}>
+            <ExportPreQuizModals
+              acronymConfirmTarget={acronymConfirmTarget}
+              acronymPromptCount={acronymPromptCount}
+              acronymPromptImage={acronymPromptImage}
+              acronymPromptTopic={acronymPromptTopic}
+              acronymRecommendations={acronymRecommendations}
+              activeAnswerPopupData={activeAnswerPopupData}
+              formulaAcronyms={formulaAcronyms}
+              getAcronymRows={getAcronymRows}
+              handleAcronymClipboardRead={handleAcronymClipboardRead}
+              handleAcronymPaste={handleAcronymPaste}
+              handleAnswerPopupMoveStart={handleAnswerPopupMoveStart}
+              handleConfirmAcronymExport={handleConfirmAcronymExport}
+              handleConfirmTableExport={handleConfirmTableExport}
+              handleGenerateAcronymSubmit={handleGenerateAcronymSubmit}
+              handleGeneratorPopupMoveStart={handleGeneratorPopupMoveStart}
+              isAcronymRecommending={isAcronymRecommending}
+              isDesktop={isDesktop}
+              katexLoaded={katexLoaded}
+              setAcronymConfirmTarget={setAcronymConfirmTarget}
+              setAcronymPromptCount={setAcronymPromptCount}
+              setAcronymPromptImage={setAcronymPromptImage}
+              setAcronymPromptTopic={setAcronymPromptTopic}
+              setAcronymRecommendations={setAcronymRecommendations}
+              setActiveAnswerPopupData={setActiveAnswerPopupData}
+              setIsAcronymRecommending={setIsAcronymRecommending}
+              setShowAcronymPromptModal={setShowAcronymPromptModal}
+              setTableConfirmTarget={setTableConfirmTarget}
+              showAcronymPromptModal={showAcronymPromptModal}
+              tableConfirmTarget={tableConfirmTarget}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
-
-      {/* Acronym Export Confirmation Modal */}
-      {acronymConfirmTarget && (
-        <div className="fixed inset-0 bg-slateCustom-950/80 backdrop-blur-sm z-[200150] flex items-center justify-center p-4 animate-fade-in select-none">
-          <div className="bg-slateCustom-900 border border-white/20 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-[0_20px_50px_rgba(0,0,0,0.6)] animate-scale-up">
-            <div className="flex items-center gap-3 text-emerald-400">
-              <Type size={24} />
-              <h3 className="text-lg font-black text-white">앞글자 암기법 내보내기</h3>
-            </div>
-            
-            <p className="text-xs text-slate-400 leading-relaxed">
-              이 앞글자 암기법을 필수암기 '앞글자' 서브 탭으로 저장하여 언제든 복습하실 수 있습니다. 저장할 앞글자의 제목을 지정해 주세요.
-            </p>
-
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-black text-slate-400">암기법 제목</label>
-              <input
-                type="text"
-                value={acronymConfirmTarget.title}
-                onChange={(e) => setAcronymConfirmTarget(prev => ({ ...prev, title: e.target.value }))}
-                className="w-full bg-slate-950 border border-slate-700/60 focus:border-emerald-500 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none transition-all font-bold"
-                placeholder="암기법 제목을 입력하세요"
-              />
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setAcronymConfirmTarget(null)}
-                className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-black rounded-xl text-xs transition-all border border-slate-700/60 cursor-pointer active:scale-95"
-              >
-                취소
-              </button>
-              <button
-                onClick={handleConfirmAcronymExport}
-                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black rounded-xl text-xs transition-all cursor-pointer active:scale-95 shadow-md shadow-emerald-600/20 border border-emerald-500/30"
-              >
-                내보내기
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Custom Acronym Prompt Modal */}
-      {showAcronymPromptModal && (
-        <div 
-          id="acronym-prompt-popup"
-          style={isDesktop ? {
-            position: 'fixed',
-            left: 'var(--generator-popup-x, 50%)',
-            top: 'var(--generator-popup-y, 50%)',
-            transform: 'translate(0, 0)',
-            zIndex: 99999,
-            width: '24rem',
-          } : {
-            position: 'fixed',
-            left: '50%',
-            top: '50%',
-            transform: 'translate(-50%, -50%)',
-            zIndex: 99999,
-            width: 'calc(100% - 32px)',
-            maxWidth: '384px',
-          }}
-          className="bg-slate-900/95 border border-white/20 rounded-3xl p-6 space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.6)] glassmorphism animate-scale-up text-left select-text"
-          onPaste={handleAcronymPaste}
-        >
-          <div 
-            onMouseDown={isDesktop ? handleGeneratorPopupMoveStart : undefined}
-            onTouchStart={isDesktop ? handleGeneratorPopupMoveStart : undefined}
-            className="flex items-center justify-between border-b border-slate-800 pb-3 cursor-grab active:cursor-grabbing select-none"
-          >
-              <h3 className="text-sm font-black text-emerald-400 flex items-center gap-2">
-                <span className="px-1.5 py-0.5 bg-emerald-500/10 rounded text-[10px] font-black">AI</span>
-                앞글자(두문자) 암기법 생성기
-              </h3>
-              <div className="flex items-center gap-2">
-                <div className="w-px h-4 bg-slate-700 mx-1"></div>
-                <button 
-                  onClick={() => setShowAcronymPromptModal(false)}
-                  className="text-slate-400 hover:text-white transition-colors cursor-pointer p-1.5 hover:bg-slate-800 rounded-lg"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-          </div>
-          
-          <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-black text-slate-400">암기 토픽 제목</label>
-                <input
-                  type="text"
-                  placeholder="예: 흙의 동해 방지대책, 지반조사 단계 등"
-                  value={acronymPromptTopic}
-                  onChange={(e) => setAcronymPromptTopic(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && acronymPromptTopic.trim()) {
-                      handleGenerateAcronymSubmit();
-                    }
-                  }}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/30 transition-all font-bold"
-                  autoFocus
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-black text-slate-400">만들어야 되는 문장 수 (암기 항목 수)</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="15"
-                  placeholder="예: 4"
-                  value={acronymPromptCount}
-                  onChange={(e) => setAcronymPromptCount(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && acronymPromptTopic.trim()) {
-                      handleGenerateAcronymSubmit();
-                    }
-                  }}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/30 transition-all font-bold"
-                />
-              </div>
-
-              {/* 스크린샷 첨부 영역 */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-black text-slate-400">참고 스크린샷 (선택)</label>
-                {acronymPromptImage ? (
-                  <div className="relative w-full h-24 bg-slate-950 border border-slate-800 rounded-xl overflow-hidden group">
-                    <img src={acronymPromptImage.preview} alt="첨부된 이미지" className="w-full h-full object-contain" />
-                    <button 
-                      onClick={() => setAcronymPromptImage(null)}
-                      className="absolute top-1.5 right-1.5 p-1.5 bg-rose-500/80 text-white rounded-lg hover:bg-rose-500 transition-colors opacity-0 group-hover:opacity-100"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                ) : (
-                  <div 
-                    tabIndex={0}
-                    onDoubleClick={handleAcronymClipboardRead}
-                    className="w-full h-16 bg-slate-950/50 border border-dashed border-slate-700 focus:border-emerald-500/50 hover:border-emerald-500/50 rounded-xl flex flex-col items-center justify-center cursor-pointer transition-colors text-slate-500 hover:text-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-500/30"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Image size={16} />
-                      <span className="text-[11px] font-bold">더블클릭 또는 <kbd className="bg-slate-800 px-1.5 py-0.5 rounded text-[10px] mx-0.5 font-sans border border-slate-700">Ctrl + V</kbd>로 붙여넣기</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 추천 단어 영역 */}
-              <div className="space-y-2 pt-1 border-t border-slate-800/40">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black text-slate-400">💡 토질및기초기술사 추천 키워드</span>
-                  <button
-                    type="button"
-                    disabled={isAcronymRecommending}
-                    onClick={async () => {
-                      if (isAcronymRecommending) return;
-                      setIsAcronymRecommending(true);
-                      try {
-                        const res = await fetch(`${API_BASE}/api/recommend-topics`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            type: 'acronym',
-                            existingTitles: formulaAcronyms.map(ac => ac.title)
-                          })
-                        });
-                        const data = await res.json();
-                        if (data.success && Array.isArray(data.recommendations)) {
-                          setAcronymRecommendations(data.recommendations);
-                        }
-                      } catch (e) {
-                        console.warn('Failed to fetch acronym recommendations:', e);
-                      } finally {
-                        setIsAcronymRecommending(false);
-                      }
-                    }}
-                    className="text-[10px] text-emerald-400 hover:underline cursor-pointer font-bold disabled:opacity-50"
-                  >
-                    {isAcronymRecommending ? '추천 단어 생성 중...' : '토픽 추천 받기'}
-                  </button>
-                </div>
-                {acronymRecommendations.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {acronymRecommendations.map((rec, rIdx) => (
-                      <button
-                        key={rIdx}
-                        type="button"
-                        onClick={() => {
-                          setAcronymPromptTopic(rec);
-                        }}
-                        className="px-2 py-1 bg-emerald-950/40 border border-emerald-500/20 text-emerald-300 rounded-lg text-[10px] font-bold hover:bg-emerald-900/40 active:scale-95 transition-all cursor-pointer"
-                      >
-                        {rec}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-[10px] text-slate-500 italic">추천을 눌러 시험 필수 암기 토픽을 확인해 보세요.</p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex gap-2.5 pt-2">
-              <button
-                onClick={() => setShowAcronymPromptModal(false)}
-                className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700/60 rounded-xl text-xs font-black text-slate-300 hover:text-white cursor-pointer active:scale-95 transition-all text-center"
-              >
-                취소
-              </button>
-              <button
-                onClick={handleGenerateAcronymSubmit}
-                disabled={!acronymPromptTopic.trim()}
-                className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 transition-all text-center shadow-lg shadow-emerald-900/20"
-              >
-                생성하기
-              </button>
-            </div>
-        </div>
-      )}
-
-      {/* Answer Popup Modal */}
-      {activeAnswerPopupData && (() => {
-        const renderAnswerPopupContent = () => (
-          <>
-            {activeAnswerPopupData.type === 'overview' && (() => {
-              const parsed = parseOverviewContent(activeAnswerPopupData.content.content);
-              const steps = parsed.mechanism ? parsed.mechanism.split(/\s*->\s*/).filter(Boolean) : [];
-              return (
-                <div className="space-y-4">
-                  {parsed.definition && (
-                    <div className="text-left py-1.5 px-0.5">
-                      <span className="text-[10px] text-slate-400 font-black block mb-1.5 uppercase tracking-wider select-none">📖 학술적 정의</span>
-                      <div className="font-bold text-white text-sm leading-relaxed">
-                        <LatexRenderer text={parsed.definition} katexLoaded={katexLoaded} isMarkdown={true} />
-                      </div>
-                    </div>
-                  )}
-                  {steps.length > 0 && (
-                    <div className="space-y-2 text-left">
-                      <span className="text-[10px] text-rose-455 font-black block mb-1.5 uppercase tracking-wider select-none">⚙️ 공학적 작동 메커니즘</span>
-                      <div className="flex flex-col gap-1.5 w-full">
-                        {steps.map((step, sIdx) => (
-                          <React.Fragment key={sIdx}>
-                            <div className="text-slate-200 text-xs sm:text-sm font-semibold leading-relaxed py-1 px-0.5">
-                              <div className="flex gap-2.5 items-start">
-                                <span className="flex items-center justify-center w-5 h-5 rounded-full bg-rose-500/10 text-rose-400 text-[10px] font-black border border-rose-500/20 shrink-0 mt-0.5 select-none">
-                                  {sIdx + 1}
-                                </span>
-                                <div className="flex-grow text-slate-250 leading-relaxed">
-                                  <LatexRenderer text={step} katexLoaded={katexLoaded} isMarkdown={true} />
-                                </div>
-                              </div>
-                            </div>
-                            {sIdx < steps.length - 1 && (
-                              <div className="flex justify-center my-0.5 select-none">
-                                <span className="text-rose-500/40 text-[11px] font-black">↓</span>
-                              </div>
-                            )}
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {parsed.comparison && (
-                    <div className="text-slate-200 text-xs sm:text-sm leading-relaxed text-left py-1.5 px-0.5">
-                      <span className="text-[10px] text-emerald-400 font-black block mb-1.5 uppercase tracking-wider select-none">⚖️ 비교표 / 장단점</span>
-                      <div className="text-slate-250 text-sm leading-relaxed font-normal">
-                        <LatexRenderer text={parsed.comparison} katexLoaded={katexLoaded} isMarkdown={true} hideTableWrapper={true} />
-                      </div>
-                    </div>
-                  )}
-                  {parsed.significance && (
-                    <div className="text-left py-1.5 px-0.5">
-                      <span className="text-[10px] text-rose-400 font-black block mb-1.5 uppercase tracking-wider select-none">⚠️ 공학적 의미 및 한계성</span>
-                      <div className="text-slate-250 text-sm leading-relaxed font-semibold">
-                        <LatexRenderer text={parsed.significance} katexLoaded={katexLoaded} isMarkdown={true} />
-                      </div>
-                    </div>
-                  )}
-                  {parsed.intuitive && (
-                    <div className="text-left py-1.5 px-0.5">
-                      <span className="text-[10px] text-violet-400 font-extrabold block mb-1.5 uppercase tracking-wider select-none">💡 직관적 본질 (비유)</span>
-                      <div className="text-slate-300 text-sm leading-relaxed">
-                        <LatexRenderer text={parsed.intuitive} katexLoaded={katexLoaded} isMarkdown={true} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {activeAnswerPopupData.type === 'table' && (() => {
-              const parsed = parseHtmlTable(activeAnswerPopupData.content.html);
-              return (
-                <div className="table-quiz-container overflow-x-auto rounded-2xl border border-white/20 bg-slate-955/40 p-0 text-left">
-                  <table className="table-quiz-table w-full table-auto text-center border-collapse text-[13px] sm:text-[14px]">
-                    <thead>
-                      <tr className="bg-slate-955/80 text-slate-355 border-b border-white/20">
-                        {parsed.headers.map((h, hIdx) => (
-                          <th key={hIdx} className="p-2.5 border-r border-white/20 last:border-r-0 font-extrabold">
-                            <LatexRenderer text={h} katexLoaded={katexLoaded} />
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {parsed.rows.map((row, rIdx) => (
-                        <tr key={rIdx} className="border-b border-white/20 last:border-b-0 hover:bg-slate-900/10">
-                          {row.map((cell, cIdx) => (
-                            <td key={cIdx} className="p-3 border-r border-white/20 last:border-r-0 text-slate-200 align-middle">
-                              <LatexRenderer text={cell} katexLoaded={katexLoaded} />
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              );
-            })()}
-
-            {activeAnswerPopupData.type === 'acronym' && (() => {
-              const rows = getAcronymRows(activeAnswerPopupData.content.content);
-              const acronymHeaderMatch = activeAnswerPopupData.content.content.match(/^두문자:\s*([^\n]+)/m);
-              const acronymHeaderText = acronymHeaderMatch ? acronymHeaderMatch[1].trim() : rows.map(r => r.acronym).join('');
-              const sentenceMatch = activeAnswerPopupData.content.content.match(/^연상문장:\s*([^\n]+)/m);
-              const sentenceText = sentenceMatch ? sentenceMatch[1].trim() : '';
-              return (
-                <div className="space-y-4">
-                  <div className="flex flex-col gap-2 bg-slate-955/40 border border-white/20 rounded-2xl p-4 text-left">
-                    <div className="text-xs font-black text-emerald-400 bg-emerald-950/40 px-3 py-1.5 rounded-lg border border-emerald-500/20 w-fit">
-                      두문자 조합: {acronymHeaderText}
-                    </div>
-                    {sentenceText && (
-                      <div className="mt-2 text-sm text-slate-255 leading-relaxed font-semibold">
-                        <span className="text-emerald-400">💡 연상문장:</span> {sentenceText}
-                      </div>
-                    )}
-                  </div>
-                  {rows.length > 0 && (
-                    <div className="overflow-x-auto w-full border border-white/20 bg-slate-955/40 rounded-2xl">
-                      <table className="w-full text-left border-collapse text-[13px] sm:text-[14px]">
-                        <thead>
-                          <tr className="border-b border-white/20 bg-slate-955/80 text-slate-355">
-                            <th className="p-2.5 font-black text-center border-r border-white/20 w-16">두문자</th>
-                            <th className="p-2.5 font-black border-r border-white/20">암기단어</th>
-                            <th className="p-2.5 font-black">설명</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {rows.map((row, rIdx) => (
-                            <tr key={rIdx} className="border-b border-white/20 last:border-b-0 hover:bg-slate-900/10">
-                              <td className="p-2.5 text-center font-extrabold text-emerald-400 border-r border-white/20">{row.acronym}</td>
-                              <td className="p-2.5 font-bold text-white border-r border-white/20">{row.word}</td>
-                              <td className="p-2.5 text-slate-300">{row.description}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {activeAnswerPopupData.type === 'formula' && (
-              <div className="space-y-4 text-left">
-                {activeAnswerPopupData.content.concept && (
-                  <div className="bg-slate-955/40 border border-slate-800/60 p-4 rounded-2xl">
-                    <span className="text-[10px] text-slate-400 font-black block mb-1.5 uppercase tracking-wider">🔬 핵심 개념</span>
-                    <div className="text-sm font-semibold text-white leading-relaxed">
-                      <LatexRenderer text={activeAnswerPopupData.content.concept} katexLoaded={katexLoaded} isMarkdown={true} />
-                    </div>
-                  </div>
-                )}
-                {activeAnswerPopupData.content.formula && (
-                  <div className="bg-slate-955/60 border border-slate-800/80 p-4 rounded-2xl">
-                    <span className="text-[10px] text-rose-455 font-black block mb-1.5 uppercase tracking-wider">📐 관계 공식 및 기호 정의</span>
-                    <div className="text-sm text-slate-200 leading-relaxed overflow-x-auto">
-                      <LatexRenderer text={activeAnswerPopupData.content.formula} katexLoaded={katexLoaded} isMarkdown={true} />
-                    </div>
-                  </div>
-                )}
-                {activeAnswerPopupData.content.structure && (
-                  <div className="bg-violet-955/15 border border-violet-500/10 p-4 rounded-2xl">
-                    <span className="text-[10px] text-violet-400 font-extrabold block mb-1.5 uppercase tracking-wider">⚙️ 공식의 물리적 구성 구조</span>
-                    <div className="text-sm text-slate-300 leading-relaxed">
-                      <LatexRenderer text={activeAnswerPopupData.content.structure} katexLoaded={katexLoaded} isMarkdown={true} />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        );
-
-        return (
-          <div
-            id="answer-popup-modal"
-            style={{
-              position: 'fixed',
-              left: 'var(--answer-popup-x, 16px)',
-              top: 'var(--answer-popup-y, 80px)',
-              width: 'min(768px, calc(100vw - 32px))',
-              maxHeight: '75vh',
-              zIndex: 9999,
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-            className="bg-slate-900/95 border border-indigo-500/30 rounded-3xl shadow-2xl overflow-hidden glassmorphism select-text animate-fade-in pointer-events-auto"
-          >
-            {/* Modal Header (Draggable) */}
-            <div
-              onMouseDown={handleAnswerPopupMoveStart}
-              onTouchStart={handleAnswerPopupMoveStart}
-              className="flex items-center justify-between px-6 py-4 border-b border-slate-800/80 bg-slate-955/60 cursor-grab active:cursor-grabbing select-none"
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-indigo-950/60 border border-indigo-500/20 text-indigo-400">
-                  {activeAnswerPopupData.type === 'overview' ? '📖 개요 답안' :
-                   activeAnswerPopupData.type === 'table' ? '⚖️ 비교표 답안' :
-                   activeAnswerPopupData.type === 'acronym' ? '💡 두문자 답안' : '🔬 공식 답안'}
-                </span>
-                <h2 className="text-base font-extrabold text-white truncate max-w-[200px] sm:max-w-md">
-                  {activeAnswerPopupData.title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveAnswerPopupData(null)}
-                className="p-1.5 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Modal Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-4">
-              {renderAnswerPopupContent()}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="px-6 py-4 border-t border-slate-800/80 bg-slate-955/60 flex justify-end select-none">
-              <button
-                type="button"
-                onClick={() => setActiveAnswerPopupData(null)}
-                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-              >
-                닫기
-              </button>
-            </div>
-          </div>
-        );
-      })()}
 
       {/* Interactive Quiz Question Generator Modal */}
       {quizPopupItem && (
@@ -24168,7 +17204,7 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
             initHeight={920}
             storageKey={`anti_quiz_popout_${quizPopupType}`}
           >
-            <React.Suspense fallback={<div className="flex items-center justify-center h-full text-xs text-slate-400">퀴즈 모달 로딩 중...</div>}>
+            <ChunkErrorBoundary onClose={() => { setQuizPopupItem(null); setQuizPopupType(null); }}><React.Suspense fallback={<div className="flex items-center justify-center h-full text-xs text-slate-400">퀴즈 모달 로딩 중...</div>}>
               <InteractiveQuizModal
                 item={quizPopupItem}
                 type={quizPopupType}
@@ -24185,12 +17221,12 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                 }}
                 katexLoaded={katexLoaded}
               />
-            </React.Suspense>
+            </React.Suspense></ChunkErrorBoundary>
           </PopoutWindow>
         ) : (
           <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 bg-black/80 backdrop-blur-md">
             <div className="relative w-full max-w-4xl h-[92vh] bg-slate-950 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden">
-              <React.Suspense fallback={<div className="flex items-center justify-center h-full text-xs text-slate-400">퀴즈 모달 로딩 중...</div>}>
+              <ChunkErrorBoundary onClose={() => { setQuizPopupItem(null); setQuizPopupType(null); }}><React.Suspense fallback={<div className="flex items-center justify-center h-full text-xs text-slate-400">퀴즈 모달 로딩 중...</div>}>
                 <InteractiveQuizModal
                   item={quizPopupItem}
                   type={quizPopupType}
@@ -24207,23 +17243,28 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
                   }}
                   katexLoaded={katexLoaded}
                 />
-              </React.Suspense>
+              </React.Suspense></ChunkErrorBoundary>
             </div>
           </div>
         )
       )}
 
       {svgZoomContent && (
-        <SvgZoomModal 
-          svgContent={svgZoomContent} 
-          onClose={() => setSvgZoomContent(null)} 
-        />
+        <ChunkErrorBoundary onClose={() => setSvgZoomContent(null)}>
+          <React.Suspense fallback={null}>
+            <SvgZoomModal
+              svgContent={svgZoomContent}
+              onClose={() => setSvgZoomContent(null)}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
 
       {/* 📊 Topic Slide Deck (NotebookLM PPT) Modal */}
       {showTopicSlideModal && (
-        <React.Suspense fallback={null}>
-          <TopicSlidePlugin
+        <ChunkErrorBoundary onClose={() => setShowTopicSlideModal(false)}>
+          <React.Suspense fallback={null}>
+            <TopicSlidePlugin
             isOpen={showTopicSlideModal}
             topicId={topicSlideModalId}
             topicTitle={topicSlideModalTitle}
@@ -24233,169 +17274,33 @@ const getCategoryBadgeText = (category, pdfName, title, keywords) => {
             onStartSlideGeneration={handleStartSlideGeneration}
             slideRefreshTick={slideRefreshTick}
             showNotification={showNotification}
-            onOpenTutor={() => {
-              setIsRealTimeTutorOpen(true);
-              setTimeout(() => {
-                if (realTimeChatBodyRef.current) {
-                  realTimeChatBodyRef.current.scrollTop = realTimeChatBodyRef.current.scrollHeight;
-                }
-                realTimeTutorInputRef.current?.focus();
-              }, 100);
-            }}
-          />
-        </React.Suspense>
-      )}
-
-      {/* Custom Overview Prompt Modal */}
-      {showOverviewPromptModal && (
-        <div 
-          id="overview-prompt-popup"
-          style={isDesktop ? {
-            position: 'fixed',
-            left: 'var(--generator-popup-x, 50%)',
-            top: 'var(--generator-popup-y, 50%)',
-            transform: 'translate(0, 0)',
-            zIndex: 99999,
-            width: '24rem',
-          } : {
-            position: 'fixed',
-            left: '50%',
-            top: '50%',
-            transform: 'translate(-50%, -50%)',
-            zIndex: 99999,
-            width: 'calc(100% - 32px)',
-            maxWidth: '384px',
-          }}
-          className="bg-slate-900/95 border border-white/20 rounded-3xl p-6 space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.6)] glassmorphism animate-scale-up text-left select-text"
-        >
-          <div 
-            onMouseDown={isDesktop ? handleGeneratorPopupMoveStart : undefined}
-            onTouchStart={isDesktop ? handleGeneratorPopupMoveStart : undefined}
-            className="flex items-center justify-between border-b border-slate-800 pb-3 cursor-grab active:cursor-grabbing select-none"
-          >
-              <h3 className="text-sm font-black text-rose-450 flex items-center gap-2">
-                <span className="px-1.5 py-0.5 bg-rose-500/10 rounded text-[10px] font-black">AI</span>
-                주제 개요 생성기
-              </h3>
-              <button 
-                onClick={() => setShowOverviewPromptModal(false)}
-                className="text-slate-400 hover:text-white transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-          </div>
-          
-          <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-black text-slate-400">주제 (토픽) 제목</label>
-                <input
-                  type="text"
-                  placeholder="예: 지반조사, 흙의 동해 등"
-                  value={overviewPromptTopic}
-                  onChange={(e) => setOverviewPromptTopic(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500/50 focus:ring-1 focus:ring-rose-500/30 transition-all font-bold"
-                  autoFocus
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && overviewPromptTopic.trim()) {
-                      handleGenerateOverviewSubmit();
-                    }
-                  }}
-                />
-              </div>
-
-              {/* 추천 단어 영역 */}
-              <div className="space-y-2 pt-1 border-t border-slate-800/40">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black text-slate-400">💡 토질및기초기술사 추천 키워드</span>
-                  <button
-                    type="button"
-                    disabled={isOverviewRecommending}
-                    onClick={async () => {
-                      if (isOverviewRecommending) return;
-                      setIsOverviewRecommending(true);
-                      try {
-                        const res = await fetch(`${API_BASE}/api/recommend-topics`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            type: 'overview',
-                            existingTitles: formulaOverviews.map(ov => ov.title)
-                          })
-                        });
-                        const data = await res.json();
-                        if (data.success && Array.isArray(data.recommendations)) {
-                          setOverviewRecommendations(data.recommendations);
-                        }
-                      } catch (e) {
-                        console.warn('Failed to fetch overview recommendations:', e);
-                      } finally {
-                        setIsOverviewRecommending(false);
-                      }
-                    }}
-                    className="text-[10px] text-rose-450 hover:underline cursor-pointer font-bold disabled:opacity-50"
-                  >
-                    {isOverviewRecommending ? '추천 단어 생성 중...' : '토픽 추천 받기'}
-                  </button>
-                </div>
-                {overviewRecommendations.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {overviewRecommendations.map((rec, rIdx) => (
-                      <button
-                        key={rIdx}
-                        type="button"
-                        onClick={() => {
-                          setOverviewPromptTopic(rec);
-                        }}
-                        className="px-2 py-1 bg-rose-950/40 border border-rose-500/20 text-rose-300 rounded-lg text-[10px] font-bold hover:bg-rose-900/40 active:scale-95 transition-all cursor-pointer"
-                      >
-                        {rec}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-[10px] text-slate-500 italic">추천을 눌러 시험 필수 암기 토픽을 확인해 보세요.</p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex gap-2.5 pt-2">
-              <button
-                onClick={() => setShowOverviewPromptModal(false)}
-                className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700/60 rounded-xl text-xs font-black text-slate-300 hover:text-white cursor-pointer active:scale-95 transition-all text-center"
-              >
-                취소
-              </button>
-              <button
-                onClick={handleGenerateOverviewSubmit}
-                disabled={!overviewPromptTopic.trim()}
-                className="flex-1 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-black cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 transition-all text-center shadow-lg shadow-rose-900/20"
-              >
-                생성하기
-              </button>
-            </div>
-        </div>
-      )}
-
-      {/* 이미지 미리보기 모달 */}
-      {previewModalImageUrl && (
-        <div 
-          className="fixed inset-0 z-[9999999] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 select-none cursor-pointer"
-          onClick={() => setPreviewModalImageUrl(null)}
-        >
-          <div className="relative max-w-4xl max-h-[90vh] flex flex-col items-center" onClick={e => e.stopPropagation()}>
-            <button 
-              onClick={() => setPreviewModalImageUrl(null)} 
-              className="absolute -top-10 right-0 text-white hover:text-rose-400 font-bold text-sm bg-slate-800/80 px-3 py-1 rounded-full cursor-pointer transition-colors"
-            >
-              닫기 ✕
-            </button>
-            <img 
-              src={previewModalImageUrl} 
-              alt="첨부 이미지 확대" 
-              className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl border border-slate-700 select-none" 
+              onOpenTutor={requestOpenRealTimeTutor}
             />
-          </div>
-        </div>
+          </React.Suspense>
+        </ChunkErrorBoundary>
+      )}
+
+      {(showOverviewPromptModal || previewModalImageUrl) && (
+        <ChunkErrorBoundary onClose={() => { setShowOverviewPromptModal(false); setPreviewModalImageUrl(null); }}>
+          <React.Suspense fallback={null}>
+            <OverviewPromptAndPreviewModals
+              formulaOverviews={formulaOverviews}
+              handleGenerateOverviewSubmit={handleGenerateOverviewSubmit}
+              handleGeneratorPopupMoveStart={handleGeneratorPopupMoveStart}
+              isDesktop={isDesktop}
+              isOverviewRecommending={isOverviewRecommending}
+              overviewPromptTopic={overviewPromptTopic}
+              overviewRecommendations={overviewRecommendations}
+              previewModalImageUrl={previewModalImageUrl}
+              setIsOverviewRecommending={setIsOverviewRecommending}
+              setOverviewPromptTopic={setOverviewPromptTopic}
+              setOverviewRecommendations={setOverviewRecommendations}
+              setPreviewModalImageUrl={setPreviewModalImageUrl}
+              setShowOverviewPromptModal={setShowOverviewPromptModal}
+              showOverviewPromptModal={showOverviewPromptModal}
+            />
+          </React.Suspense>
+        </ChunkErrorBoundary>
       )}
     </div>
   );

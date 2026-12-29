@@ -9,10 +9,29 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   import.meta.env.DEV ? <React.StrictMode>{app}</React.StrictMode> : app
 );
 
-// 🛡️ Vercel 신규 배포 시 브라우저에 남은 구버전 캐시/청크 404 발생 시 자동 갱신
+// 🛡️ Vercel 신규 배포 시 브라우저에 남은 구버전 캐시/청크 404 발생 시 자동 갱신 (30초 무한 새로고침 루프 방어)
+const CHUNK_RELOAD_KEY = 'anti_chunk_reload_at';
+const CHUNK_RELOAD_WINDOW_MS = 30000;
+
+function tryChunkAutoReload() {
+  try {
+    const lastReloadAt = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
+    if (Date.now() - lastReloadAt < CHUNK_RELOAD_WINDOW_MS) {
+      return false;
+    }
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+    window.location.reload();
+    return true;
+  } catch (err) {
+    console.warn('[Chunk Reload Guard] sessionStorage unavailable:', err?.message || err);
+    return false;
+  }
+}
+
 window.addEventListener('vite:preloadError', (event) => {
   console.warn('[Vite Preload Error] 신규 배포 에셋 감지됨. 페이지를 최신 버전으로 새로고침합니다...', event);
-  window.location.reload();
+  // Never call event.preventDefault() so suppressed failures propagate to ChunkErrorBoundary
+  tryChunkAutoReload();
 });
 
 window.addEventListener('error', (e) => {
@@ -22,7 +41,7 @@ window.addEventListener('error', (e) => {
     e.message.includes('Loading CSS chunk')
   )) {
     console.warn('[Chunk Load Error] 구버전 번들 에셋 404 감지. 최신 버전으로 자동 갱신합니다...', e.message);
-    window.location.reload();
+    tryChunkAutoReload();
   }
 });
 

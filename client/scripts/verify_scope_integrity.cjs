@@ -118,6 +118,38 @@ for (const filePath of files) {
       }
     },
 
+    JSXOpeningElement(p) {
+      const nameNode = p.node.name;
+      if (!nameNode) return;
+      if (nameNode.type === 'JSXIdentifier') {
+        const name = nameNode.name;
+        if (!/^[A-Z]/.test(name)) return;
+        // Do NOT consult GLOBALS_ALLOWLIST for PascalCase JSX components (catches <Image />, <Audio />, <Node />)
+        if (!p.scope.hasBinding(name)) {
+          const loc = nameNode.loc?.start;
+          const line = loc ? loc.line : 'unknown';
+          const col = loc ? loc.column : 'unknown';
+          if (!undeclared.has(name)) undeclared.set(name, []);
+          undeclared.get(name).push({ line, col });
+        }
+      } else if (nameNode.type === 'JSXMemberExpression') {
+        let root = nameNode.object;
+        while (root && root.type === 'JSXMemberExpression') {
+          root = root.object;
+        }
+        if (root && root.type === 'JSXIdentifier') {
+          const name = root.name;
+          if (!GLOBALS_ALLOWLIST.has(name) && !p.scope.hasBinding(name)) {
+            const loc = root.loc?.start;
+            const line = loc ? loc.line : 'unknown';
+            const col = loc ? loc.column : 'unknown';
+            if (!undeclared.has(name)) undeclared.set(name, []);
+            undeclared.get(name).push({ line, col });
+          }
+        }
+      }
+    },
+
     CallExpression(p) {
       const hookName = getHookCalleeName(p.node.callee);
       if (!hookName) return;
